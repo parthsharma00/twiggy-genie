@@ -177,43 +177,43 @@
     "id": "M3-01",
     "milestone": "M3",
     "test": "tools/list returns exactly the 8 required tool names (snapshot test)",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M3-02",
     "milestone": "M3",
     "test": "Every tool has typed inputs, an outputSchema and structuredContent",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M3-03",
     "milestone": "M3",
     "test": "A missing or bad token returns 401 with WWW-Authenticate: Bearer",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M3-04",
     "milestone": "M3",
     "test": "The user comes only from the token; no tool accepts a user id",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M3-05",
     "milestone": "M3",
     "test": "Business errors are tool errors with a stable code and a recovery hint, never a stack trace",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M3-06",
     "milestone": "M3",
     "test": "Both initialize-handshake and stateless clients work",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M3-07",
     "milestone": "M3",
     "test": "No tool output contains text from any of the 8 injected descriptions",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M3-08",
@@ -225,7 +225,7 @@
     "id": "M3-09",
     "milestone": "M3",
     "test": "No MCP tool schema or output exposes the budget override",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M4-01",

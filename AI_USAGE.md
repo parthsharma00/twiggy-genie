@@ -15,6 +15,8 @@ An honest record: where AI helped, where I checked it, and where I did not use i
 | 2026-12-25 | Claude Code reviewer subagent | Checked the M1 diff: the contract tests did not prove that diet and allergens were saved, and `check_policy` crashed on a missing cart. Both fixed |
 | 2026-12-25 | Claude Code (Opus 5.6) | M2: planned it (I approved the plan, and decided that other cities are allowed with a warning), wrote the code, tests and docs |
 | 2026-12-25 | Claude Code reviewer subagent | Checked the M2 diff: two profile edits at once could leave an old-city address on a new city, and the contract tests were too strict in one place and too weak in others. All fixed |
+| 2026-12-25 | Claude Code (Opus 5.6) | M3: read the installed SDK's tool code, planned it (I approved the plan), wrote the tools, tests and docs |
+| 2026-12-25 | Claude Code reviewer subagent | Checked the M3 diff: some crashes were reported as the caller's mistake and never logged, and `place_order` told clients that a retry is harmless, which is wrong above Rs 2,000. Both fixed |
 
 ## Where I checked it
 
@@ -27,6 +29,8 @@ An honest record: where AI helped, where I checked it, and where I did not use i
 | 2026-12-25 | M1 code, by tests run by Claude Code: each part failing first, then passing. One test checks all 3,000 dishes against every diet with a separately written rule | All pass |
 | 2026-12-25 | M2 code, by tests run by Claude Code: each part failing first, then passing. Search is compared with separately written rules over the raw JSON | All pass |
 | 2026-12-25 | Whether the concurrency tests can fail: the lock was removed in a copy and they were run again | All 4 fail without the lock |
+| 2026-12-25 | M3 tools, by tests run by Claude Code with the official Python client over real HTTP, in both protocol versions: failing first (90 failed), then passing | All pass |
+| 2026-12-25 | MCP Inspector 2.20.0, run by Claude Code: its command line listed the tools, added a dish and showed a refusal; its web page connected | Works. My own full order in Inspector: TODO |
 
 ## Where I did not use AI
 

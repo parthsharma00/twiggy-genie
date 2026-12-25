@@ -34,3 +34,14 @@ Teach-back questions from each milestone. I answer them in my own words before t
 9. **The second ask** (`app/orders.py`, `place_order`): why is the Rs 2,000 error raised after the `with` block and not inside it?
    Why is that check last? What can a client still do that this does not stop?
    - Answer:
+
+## M3: MCP server
+10. **From token to tool** (`app/mcp_tools.py`, `app/mcp_server.py`): `add_to_cart` has no user argument. Follow one call from the HTTP
+    header to the database. What would go wrong if the tool took a `user_id`?
+    - Answer:
+11. **Errors** (`app/mcp_server.py`, `ShopServer.call_tool`): a tool raises `ShopError`. What does the client see, and what would it see
+    without this class? Why should a crash look different from a refusal?
+    - Answer:
+12. **What the server cannot know** (`app/mcp_tools.py`, `app/orders.py`): `place_order` says "only after the user said yes". Who
+    enforces that over MCP? Which rules hold even if the calling model ignores every instruction?
+    - Answer:

@@ -44,6 +44,12 @@ Short notes on choices the contest brief left open. Drafted with Claude from my 
 36. **Placing an order expires the user's other previews**, so an old preview of the same cart cannot become a second order.
 37. **The Rs 2,000 check comes last in `place_order`**, so another error never uses up the first ask.
 38. **An order copies names and prices**, so a later catalog change cannot rewrite history.
+39. **MCP tools call the same functions as REST.** No rule lives in a tool, so the two can never disagree.
+40. **A refusal is JSON text with `isError: true`, and not structured content.** Structured content is meant to match the tool's output schema, which an error does not.
+41. **Unknown tool arguments are refused.** The SDK drops them silently, so `quantity=3` instead of `qty=3` would have added one dish.
+42. **Search takes simple arguments, not one nested object**, because that is easier for a model to call. The price is that ten fields are written twice; a test fails if they differ.
+43. **Requests with an `Origin` header still get a 403.** Only web pages send one, and no web page needs to call `/mcp`. MCP Inspector sends none, because its own server makes the calls.
+44. **`place_order` is not marked as safe to repeat**, although one id never makes two orders. Above Rs 2,000 the second call places the order, so a client that retries by itself would skip the user's second yes.
 
 ## Known weakness, and what I would do next
 Over MCP, every "yes" arrives as a tool call made by a model, so the server cannot verify that a human meant it. The server enforces

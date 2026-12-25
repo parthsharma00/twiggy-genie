@@ -1,9 +1,8 @@
 # Progress
 
-**Now:** M2 done: search, menu, cart, preview, place, track and cancel over REST.
-**Next:** M3, the 8 MCP tools on top of the same functions. The exit command is in docs/MILESTONES.md.
+**Now:** M3 done, except one manual step: place a full order from MCP Inspector (M3-08 stays false until then).
+**Next:** the smoke deploy, then M4.
 **Open:** answer the questions in WALKTHROUGH_QUESTIONS.md before the freeze.
-**For M3:** any request with an `Origin` header gets a 403 on `/mcp` (no origins are allowed). Check MCP Inspector, then decide.
 **Before the smoke deploy:** Postgres needs a driver (`psycopg`), a new dependency to approve.
 **For M5:** set `ALLOWED_HOSTS` to the deployed host, or every `/mcp` call returns 421.
 
@@ -43,3 +42,10 @@ Demo: `.venv/Scripts/python scripts/demo_m2.py`
 - `app/cart.py` has the per-user lock. Every change runs inside it, and any error undoes the whole change.
 - `app/orders.py` turns a saved preview into an order, after checking everything again. Status is calculated from the time.
 - `app/errors.py` lists every error code with a hint for what to do next. `app/shop_api.py` only connects routes to functions.
+
+### M3: MCP server (2026-12-25)
+Demo: `.venv/Scripts/python scripts/demo_m3.py`
+- `app/mcp_tools.py` has the 8 tools. Each one gets the user from the token, opens a database session and calls the M2 function.
+- The tool descriptions and the server's instructions tell a model what to do next. They are advice: every rule is enforced in code.
+- `app/mcp_server.py` checks tokens, and turns refusals and bad arguments into an error with a code and a hint.
+- A crash is logged on the server, and the client only learns that the tool failed.
