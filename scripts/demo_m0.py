@@ -4,8 +4,8 @@ Run from the repo root: python scripts/demo_m0.py
 """
 
 import asyncio
-import secrets
 import socket
+import tempfile
 
 import httpx2
 import uvicorn
@@ -13,11 +13,12 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
 from app.main import create_app
+from app.settings import Settings
 
 
 async def main() -> None:
-    tokens = {secrets.token_urlsafe(16): name for name in ("asha", "ravi")}
-    app = create_app(tokens, allowed_hosts=["127.0.0.1:*"])
+    folder = tempfile.mkdtemp()  # a throwaway database
+    app = create_app(Settings(database_url=f"sqlite:///{folder}/demo.db"))
     server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -32,6 +33,12 @@ async def main() -> None:
             denied = await http.post(f"{url}/mcp", json={})
             challenge = denied.headers["WWW-Authenticate"]
             print(f"POST /mcp, no token    -> {denied.status_code} {challenge}")
+
+            tokens = {}
+            for name in ("asha", "ravi"):
+                body = {"diet": "veg", "allergens": [], "city": "Pune"}
+                created = await http.post(f"{url}/api/eval/token", json=body)
+                tokens[created.json()["token"]] = name
 
         for token, name in tokens.items():
             for mode in ("legacy", "2026-07-28"):

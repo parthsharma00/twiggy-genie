@@ -4,30 +4,24 @@ A real uvicorn server is used, not an in-process client, so the Host header chec
 """
 
 import secrets
-import socket
-import threading
-import time
-from collections.abc import AsyncIterator, Iterator
-from contextlib import asynccontextmanager
+from collections.abc import Iterator
 
 import anyio
 import httpx2
 import pytest
-import uvicorn
-from mcp import Client
-from mcp.client.streamable_http import streamable_http_client
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from support import ERAS, HANDSHAKE, STATELESS, connect, run_server
 
-from app.main import allowed_hosts_from_env, create_app
+from app.db import Base, Token, User
+from app.main import create_app
+from app.settings import Settings
+from app.users import hash_token
 
 pytestmark = pytest.mark.anyio
 
 TOKENS = {secrets.token_urlsafe(16): "user-a", secrets.token_urlsafe(16): "user-b"}
 TOKEN_A, TOKEN_B = TOKENS
-
-HANDSHAKE = "2025-11-25"  # newest version that starts with `initialize`
-STATELESS = "2026-07-28"  # no handshake: every request stands alone
-# (client mode, protocol version it must end up speaking)
-ERAS = [("legacy", HANDSHAKE), (STATELESS, STATELESS)]
 
 INITIALIZE = {
     "jsonrpc": "2.0",
@@ -41,37 +35,24 @@ INITIALIZE = {
 }
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 @pytest.fixture(scope="module")
-def base_url() -> Iterator[str]:
-    app = create_app(tokens=TOKENS, allowed_hosts=["127.0.0.1:*", "genie.example"])
-    server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))  # port 0: the OS picks a free one
-        thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]})
-        thread.start()
-        try:
-            deadline = time.monotonic() + 10
-            while not server.started:
-                assert thread.is_alive() and time.monotonic() < deadline, "no server"
-                time.sleep(0.02)
-            yield f"http://127.0.0.1:{sock.getsockname()[1]}"
-        finally:
-            server.should_exit = True
-            thread.join(timeout=10)
-
-
-@asynccontextmanager
-async def connect(base_url: str, token: str, mode: str) -> AsyncIterator[Client]:
-    headers = {"Authorization": f"Bearer {token}"}
-    async with httpx2.AsyncClient(headers=headers, timeout=10) as http:
-        transport = streamable_http_client(f"{base_url}/mcp", http_client=http)
-        async with Client(transport, mode=mode) as client:
-            yield client
+def base_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+    path = tmp_path_factory.mktemp("spike") / "test.db"
+    settings = Settings(
+        database_url=f"sqlite:///{path.as_posix()}",
+        allowed_hosts=("127.0.0.1:*", "genie.example"),
+    )
+    engine = create_engine(settings.database_url)
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        for token, user_id in TOKENS.items():
+            session.add(User(id=user_id, city="Pune", diet="veg", allergens=[]))
+            session.flush()
+            session.add(Token(token_hash=hash_token(token), user_id=user_id))
+        session.commit()
+    engine.dispose()
+    with run_server(create_app(settings)) as url:
+        yield url
 
 
 def post_initialize(base_url: str, **headers: str) -> httpx2.Response:
@@ -107,6 +88,16 @@ async def test_each_token_sees_only_its_own_user(
         tasks.start_soon(call_repeatedly, TOKEN_B)
 
     assert seen == {TOKEN_A: {"user-a"}, TOKEN_B: {"user-b"}}
+
+
+async def test_mcp_and_rest_agree_on_who_a_token_is(live_url: str):
+    body = {"diet": "veg", "allergens": [], "city": "Pune"}
+    token = httpx2.post(f"{live_url}/api/eval/token", json=body).json()["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    profile = httpx2.get(f"{live_url}/api/profile", headers=headers).json()
+    async with connect(live_url, token, "auto") as client:
+        result = await client.call_tool("ping")
+    assert result.structured_content["user_id"] == profile["user_id"]
 
 
 @pytest.mark.parametrize(("mode", "version"), ERAS)
@@ -179,10 +170,3 @@ def test_mcp_refuses_any_other_host(base_url: str, version: str):
     headers = {"Authorization": f"Bearer {TOKEN_A}", "MCP-Protocol-Version": version}
     response = post_initialize(base_url, Host="evil.example", **headers)
     assert response.status_code == 421
-
-
-def test_allowed_hosts_come_from_the_environment(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setenv("ALLOWED_HOSTS", "genie.example, localhost:*,")
-    assert allowed_hosts_from_env() == ["genie.example", "localhost:*"]
-    monkeypatch.delenv("ALLOWED_HOSTS")
-    assert allowed_hosts_from_env() == ["localhost:*", "127.0.0.1:*"]
