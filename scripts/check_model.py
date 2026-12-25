@@ -5,6 +5,7 @@ It makes 2 to 4 small requests per provider, and never prints a key.
 """
 
 import json
+import re
 import sys
 import time
 
@@ -28,6 +29,16 @@ def models_offered(provider: Provider) -> list[str]:
     response = httpx2.get(url, headers=headers, timeout=20)
     response.raise_for_status()
     return [model["id"].removeprefix("models/") for model in response.json()["data"]]
+
+
+def reason(response: httpx2.Response) -> str:
+    """The provider's own code words, such as API_KEY_INVALID. Never its text, which may quote the request."""
+    codes = re.findall(r'"([A-Z][A-Z_]{5,})"', response.text)
+    if "API_KEY_INVALID" in codes:
+        return (
+            "API_KEY_INVALID: this is not a working key. Copy it again, without spaces."
+        )
+    return ", ".join(dict.fromkeys(codes))
 
 
 def choose_a_dish(provider: Provider) -> str:
@@ -65,8 +76,10 @@ def choose_a_dish(provider: Provider) -> str:
 
 def check(provider: Provider) -> bool:
     print(f"\n{provider.name}, model {provider.model}")
+    step = "the key itself was refused"
     try:
         offered = models_offered(provider)
+        step = "the key works, but the model did not answer"
         known = provider.model in offered
         print(f"      listed for this key: {'yes' if known else 'NO'}")
         if not known:
@@ -74,8 +87,7 @@ def check(provider: Provider) -> bool:
         started = time.perf_counter()
         problem = choose_a_dish(provider)
     except httpx2.HTTPStatusError as error:
-        # The status is enough. The body could repeat parts of the request.
-        problem = f"HTTP {error.response.status_code}"
+        problem = f"HTTP {error.response.status_code} {reason(error.response)} ({step})"
     except (httpx2.HTTPError, ValueError, LookupError, TypeError) as error:
         problem = type(error).__name__
     print(
