@@ -1,8 +1,9 @@
 # Progress
 
 **Now:** M4 done. Still manual: a full order from MCP Inspector (M3-08 stays false until then).
-**Live:** https://twiggy-genie-omsu.onrender.com (Render and Neon, Singapore). Every push to `main` may redeploy it.
-**Next:** check why Render still serves the version from before M4, add a Gemini key there, then plan M5.
+**Live:** https://twiggy-genie-omsu.onrender.com (Render and Neon, Singapore). A push does not deploy it: use Manual Deploy, "Deploy latest commit",
+in the Render dashboard, and check the commit shown as Live before testing.
+**Next:** run `scripts/check_model.py` with a real Gemini key, set `GEMINI_API_KEY` on Render, then M5.
 **Open:** answer the questions in WALKTHROUGH_QUESTIONS.md before the freeze.
 
 ## Machine
@@ -65,3 +66,7 @@ Demo: `.venv/Scripts/python scripts/demo_m4.py` (set `OLLAMA_MODEL=qwen3:8b` to 
 - `app/genie/state.py` keeps the chat in the database. `routes.py` streams the events, and `app/static/` draws them.
 - Live run with `qwen3:8b` on the 40 sample intents: no diet, allergen or price violation, and no order without a yes. The model chose the
   dish in 16 of 17 cases, and the rules in the other. About 2.2 seconds per answer. This is one run each; the real evals are M6.
+- Live check of `76a3c11` on Render: all 40 checks pass, with chat orders, allergen and budget traps and all 8 injected restaurants. No
+  model key was set there, so this covers the rules only. It must be repeated with a model.
+- Cold start, second measurement: 27.7 s after 21 idle minutes, then 0.5 s for the first MCP call. The first one was 22.7 s.
+- `gemini-3.5-flash-lite` is not confirmed yet. `scripts/check_model.py` tests it with a real key; it passes with Ollama.

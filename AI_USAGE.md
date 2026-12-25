@@ -38,6 +38,7 @@ An honest record: where AI helped, where I checked it, and where I did not use i
 | 2026-12-25 | How allergies are read, with 40 sentence patterns written after the code, each with 54 allergen words | First try: 11 patterns missed. After the fix: all caught |
 | 2026-12-25 | Genie with the local model `qwen3:8b`, on the 40 sample intents, run by Claude Code | No rule broken |
 | 2026-12-25 | The page in a browser, on desktop and phone size, by Claude Code | Works; the page's script has no automated test |
+| 2026-12-25 | The live site with M4, with `scripts/check_live.py` run by Claude Code | All 40 checks pass, without a model key; cold start 27.7 s |
 
 ## Where I did not use AI
 

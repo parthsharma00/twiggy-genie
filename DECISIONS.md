@@ -53,7 +53,7 @@ Short notes on choices the contest brief left open. Drafted with Claude from my 
 45. **Render plus Neon, both free and both in Singapore.** Render runs a normal Python process, so one service can serve REST, MCP and streaming. Neon keeps the data.
 46. **No SQLite on the host.** Render deletes local files whenever the free service sleeps or redeploys, so every token and order would vanish. I checked: a token made before a 20-minute sleep still works after it.
 47. **Database connections are tested before use and replaced after 4 minutes.** Neon sleeps after 5 idle minutes and drops its connections. At most 15 are open, SQLAlchemy's default.
-48. **No keep-warm ping for now.** After 20 idle minutes the first request took 22.7 seconds, and the next ones under a second. That is below my limit of 30, but it is one measurement, and Render itself says about a minute.
+48. **No keep-warm ping for now.** After 20 idle minutes the first request took 22.7 seconds, and the next ones under a second. A second test took 27.7. Both are below my limit of 30, but not by much, and Render itself says about a minute. I decide again in M5.
 49. **In Genie the model chooses and code decides.** I tried `qwen3:8b`: it read "spicy" as a maximum of 4 and searched for "something nice". So code reads every limit, asks the question, checks the dish and writes every price. The model picks one dish among those that already fit.
 50. **Genie works without any model.** The rules pick the best match if there is no key, a provider fails or the model misbehaves. The tests run this way, so they need no network.
 51. **The model has six tools, and none of them can preview, place, cancel or change the profile.** An injected instruction has nothing to call.
