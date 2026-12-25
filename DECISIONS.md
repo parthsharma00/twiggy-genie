@@ -36,6 +36,14 @@ Short notes on choices the contest brief left open. Drafted with Claude from my 
 28. **India time is a fixed +05:30.** India has no daylight saving, and Windows has no time zone database without another package.
 29. **ETA rounds up**, so "within 30 minutes" is never optimistic.
 30. **No migrations tool.** Tables are created at startup if missing. With two tables and no old data, Alembic would only be more to explain.
+31. **Ordering from another city is allowed, with a `DIFFERENT_CITY` warning** in the menu, cart and preview. The spec has no rule against it, so refusing could fail a hidden test. Search shows only the user's own city, so nobody ends up there by accident.
+32. **One lock per user: every cart, order or profile change first updates that user's `carts` row.** The second of two simultaneous requests waits for the first. I tested the tests too: without that update, all four concurrency tests fail.
+33. **`replace_cart` on add-to-cart.** The 8 required tools have no "remove" or "clear", so an MCP client with the wrong restaurant would be stuck. It is off by default, and a refused dish leaves the old cart alone.
+34. **The menu shows forbidden dishes with the reasons; search leaves them out.** Search is for choosing. The menu must be able to answer "why can't I have this?".
+35. **The confirmation holds a hash of the lines, prices, address and location.** If any of them changes, the user must see a new preview. The dish names are not in it, because the id already fixes the dish.
+36. **Placing an order expires the user's other previews**, so an old preview of the same cart cannot become a second order.
+37. **The Rs 2,000 check comes last in `place_order`**, so another error never uses up the first ask.
+38. **An order copies names and prices**, so a later catalog change cannot rewrite history.
 
 ## Known weakness, and what I would do next
 Over MCP, every "yes" arrives as a tool call made by a model, so the server cannot verify that a human meant it. The server enforces

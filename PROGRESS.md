@@ -1,9 +1,7 @@
 # Progress
 
-**Now:** M1 done: validated catalog, policy, hours, ETA, users with tokens, `/api/eval/token` and `/api/profile`.
-**Next:** M2. Exit command: `python -m pytest -q tests/unit tests/contract tests/api`
-**Decide in M2:** may a user order from a restaurant in another city? The spec does not say, and the ETA would be absurd.
-**Left from M1:** M1-09 stays false until M2, because "an empty cart" cannot be tested before carts exist.
+**Now:** M2 done: search, menu, cart, preview, place, track and cancel over REST.
+**Next:** M3, the 8 MCP tools on top of the same functions. The exit command is in docs/MILESTONES.md.
 **Open:** answer the questions in WALKTHROUGH_QUESTIONS.md before the freeze.
 **For M3:** any request with an `Origin` header gets a 403 on `/mcp` (no origins are allowed). Check MCP Inspector, then decide.
 **Before the smoke deploy:** Postgres needs a driver (`psycopg`), a new dependency to approve.
@@ -37,3 +35,11 @@ Demo: `.venv/Scripts/python scripts/demo_m1.py`
 - `app/hours.py` and `app/eta.py` are small calculations. `now` is passed in, so tests can pick any time.
 - `app/users.py` creates a user and a random token, and stores only the token's hash. REST and `/mcp` both look users up there.
 - `app/api.py` has the token endpoint and the profile routes. A bad value gives a 422 that names the field and the valid choices.
+
+### M2: commerce API (2026-12-25)
+Demo: `.venv/Scripts/python scripts/demo_m2.py`
+- `app/shop.py` holds the catalog, clock and settings that every shop function needs. MCP and Genie will call the same functions as REST.
+- `app/search.py` only reads the catalog in memory. It copies named fields into its answers, so `description` cannot leak.
+- `app/cart.py` has the per-user lock. Every change runs inside it, and any error undoes the whole change.
+- `app/orders.py` turns a saved preview into an order, after checking everything again. Status is calculated from the time.
+- `app/errors.py` lists every error code with a hint for what to do next. `app/shop_api.py` only connects routes to functions.

@@ -23,3 +23,14 @@ Teach-back questions from each milestone. I answer them in my own words before t
 6. **Tokens** (`app/users.py`, `app/db.py`): why does the database hold a hash of the token and not the token? Why is plain SHA-256
    fine here, when it would be wrong for passwords?
    - Answer:
+
+## M2: commerce API
+7. **The lock** (`app/cart.py`, `locked_user`): two "add one" requests for the same user arrive at the same moment. Walk through what
+   each one does, line by line. Why must the update come before reading the cart, and why is the profile read again?
+   - Answer:
+8. **Placing twice** (`app/orders.py`, `place_order`): a client's connection drops after it sends `place_order`, so it sends the same
+   id again. What happens, also if the id has expired by then? Which two things stop a second order?
+   - Answer:
+9. **The second ask** (`app/orders.py`, `place_order`): why is the Rs 2,000 error raised after the `with` block and not inside it?
+   Why is that check last? What can a client still do that this does not stop?
+   - Answer:

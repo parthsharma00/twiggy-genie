@@ -57,7 +57,7 @@
     "id": "M1-09",
     "milestone": "M1",
     "test": "POST /api/eval/token needs no auth and returns a working token for a fresh user with an empty cart",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M1-10",
@@ -75,103 +75,103 @@
     "id": "M2-01",
     "milestone": "M2",
     "test": "Search filters by cuisine, veg, price, rating and ETA",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M2-02",
     "milestone": "M2",
     "test": "Restaurants with is_open false refuse add_to_cart, preview and place with RESTAURANT_CLOSED",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M2-03",
     "milestone": "M2",
     "test": "ENFORCE_HOURS is off by default; both modes are tested, including overnight hours; search shows the hours",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M2-04",
     "milestone": "M2",
     "test": "A second restaurant in one cart returns CART_RESTAURANT_MISMATCH",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M2-05",
     "milestone": "M2",
     "test": "Quantity is capped at 20 per line; zero and negatives are rejected",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M2-06",
     "milestone": "M2",
     "test": "Cart total equals the integer sum of price x quantity",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M2-07",
     "milestone": "M2",
     "test": "preview_order returns a confirmation id that expires after 10 minutes",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M2-08",
     "milestone": "M2",
     "test": "An expired confirmation returns CONFIRMATION_EXPIRED",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M2-09",
     "milestone": "M2",
     "test": "A changed cart returns CART_CHANGED",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M2-10",
     "milestone": "M2",
     "test": "A forged or unknown id returns CONFIRMATION_INVALID",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M2-11",
     "milestone": "M2",
     "test": "place_order twice with one id returns the same order, also when called concurrently",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M2-12",
     "milestone": "M2",
     "test": "Policy is re-checked at add_to_cart, preview_order and place_order",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M2-13",
     "milestone": "M2",
     "test": "Over budget: preview_order flags it, place_order refuses with OVER_BUDGET, and only the internal gateway override gets past it",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M2-14",
     "milestone": "M2",
     "test": "Another user's cart, confirmation or order returns not found",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M2-15",
     "milestone": "M2",
     "test": "Order status follows PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY, DELIVERED with an injected clock",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M2-16",
     "milestone": "M2",
     "test": "cancel_order works before PREPARING and is refused after",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M2-17",
     "milestone": "M2",
     "test": "Above Rs 2,000 the first place_order returns HIGH_VALUE_CONFIRMATION_REQUIRED and the second succeeds; exactly 2,000 needs one call",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M3-01",
