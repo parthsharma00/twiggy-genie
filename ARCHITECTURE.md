@@ -1,0 +1,132 @@
+# Architecture
+
+One Python process serves everything. REST, MCP and Genie are thin layers over the same shop functions, so a rule exists only once.
+
+## Diagram
+
+```mermaid
+flowchart TB
+  person([Person in a browser]) -->|"POST /api/chat, events back"| routes[Chat routes]
+  outside([Claude, Cursor, Inspector]) -->|"/mcp with a bearer token"| mcp[MCP server: 8 tools]
+  other([Any program]) -->|"/api with a bearer token"| rest[REST API]
+
+  subgraph service["One FastAPI service on Render"]
+    routes --> gateway[Genie gateway]
+    gateway --> reader["Reader: limits, allergies, edits"]
+    gateway --> finder["Finder: ranks what fits"]
+    gateway --> agent["Model loop: picks one dish"]
+    gateway --> shop
+    mcp --> shop
+    rest --> shop
+    shop["Shop: search, cart, orders"] --> policy{{"check_policy: diet, allergens, closed, quantity"}}
+    shop --> catalog[(Catalog in memory)]
+  end
+
+  agent -.->|"optional"| models["Gemini, Groq, OpenRouter or Ollama"]
+  shop --> db[("Postgres on Neon, or SQLite")]
+  gateway --> db
+```
+
+## How an order through Genie works
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant G as Gateway (code)
+  participant M as Model
+  participant S as Shop (code)
+  U->>G: something spicy under 300, no peanuts
+  G->>G: read the limits, add "no peanuts" to this chat
+  G->>M: the request, and tools that only return dishes that fit
+  M->>G: add_to_cart(D2114)
+  G->>S: add_to_cart, then preview_order
+  S->>S: check_policy, both times
+  S-->>G: preview and confirmation id
+  G-->>U: preview card and "Shall I place it?" (the id stays here)
+  U->>G: yes
+  Note over G: over budget or above Rs 2,000: one more question each
+  G->>S: place_order(id)
+  S->>S: check the id, the cart, the policy and the budget again
+  S-->>G: one order, even if this is repeated
+  G-->>U: placed
+```
+
+## The seven layers
+
+| Layer | Where | What it does |
+|---|---|---|
+| Model call | `app/genie/llm.py` | One client for four providers. A failure moves to the next one, and the failed one rests for a minute |
+| System prompt | `app/genie/agent.py` | Short. It helps the model do well, but no rule depends on it |
+| Retrieval | `app/genie/finder.py`, `app/search.py` | Filters and a simple ranking over the catalog in memory. No vector database: 3,000 rows with exact fields need exact filters |
+| Tools | `app/mcp_tools.py`, `app/genie/agent.py` | 8 for MCP clients. 6 for Genie's own model, without preview, place or cancel |
+| Permissions | `app/mcp_server.py`, `app/users.py` | The user comes only from the token. Another user's cart or order looks as if it does not exist |
+| Guardrails | `app/policy.py`, `app/genie/gateway.py`, `app/genie/restrictions.py` | Diet, allergens, confirmation, budget, Rs 2,000. All in code |
+| Cache and router | `app/catalog.py`, `app/genie/gateway.py` | The catalog stays in memory. The gateway decides what needs a model at all: edits, yes and no, and clear refusals do not |
+
+## Data model
+
+```mermaid
+erDiagram
+  users ||--|| carts : has
+  carts ||--o{ cart_items : holds
+  users ||--o{ tokens : "logs in with"
+  users ||--o{ confirmations : previews
+  users ||--o{ orders : places
+  users ||--o| chats : "talks in"
+  confirmations ||--o| orders : "becomes at most one"
+  users { string id PK
+          string city
+          string diet
+          json allergens
+          int budget "null means no limit"
+          string address }
+  carts { string user_id PK
+          int version "updating it is the lock" }
+  cart_items { string user_id PK
+               string dish_id PK
+               int qty }
+  tokens { string token_hash PK "only the hash is stored"
+           string user_id FK }
+  confirmations { string id PK "128 random bits"
+                  string fingerprint "hash of lines, prices, address"
+                  datetime expires_at "10 minutes"
+                  bool asked "first ask above Rs 2000" }
+  orders { string id PK
+           string confirmation_id UK
+           json lines "names and prices are copied"
+           int total
+           datetime placed_at
+           datetime cancelled_at "empty unless cancelled" }
+  chats { string user_id PK
+          json state
+          datetime busy_until "one message at a time" }
+```
+
+Restaurants and dishes are not in the database. They are read from `data/` at startup, checked strictly, and never change.
+An order's status is worked out from `placed_at` and the clock. Only a cancellation is stored.
+
+## What keeps it correct
+
+- **One policy function.** `check_policy` is pure, returns every reason, and refuses when something is unknown. It runs when adding,
+  previewing and placing.
+- **One lock per user.** Every cart or order change first updates the user's `carts` row, so two requests at once wait for each other.
+- **One order per confirmation.** The database has a unique key on it, and a repeated call returns the same order.
+- **One yes per question.** Each question has an id, and the page answers with that id. A double click cannot confirm the next one.
+- **Hidden instructions.** The restaurant `description` is never copied into any answer, tool result or prompt. The model has no tool that could
+  order something or change the address.
+
+## Trade-offs
+
+| Choice | Gained | Given up |
+|---|---|---|
+| Code reads limits and allergies, not the model | Predictable, testable, works without a model | Unusual wording can be missed. A safety net then avoids every allergen named, which is sometimes too strict |
+| Rules-only mode | The chat works when every provider is down | It understands less than a good model would |
+| The model's text is checked before it is shown | It cannot claim that a dish is safe or that others are closed | No live typing effect |
+| One process, one worker | Simple; nothing to keep in sync | Limited throughput. All state is in the database, so more workers would be possible |
+| Free Render and Neon | No cost | About 30 seconds to wake up; no automatic deploys |
+| Status worked out from the time | No background job that can stop | It is a simulation, not a real kitchen |
+| Hours shown but not enforced | Orders work at any time of day for testing | Less realistic. `ENFORCE_HOURS=true` changes it |
+
+**The known gap:** over MCP, a "yes" is a tool call made by somebody else's model, so the server cannot prove that a person meant it. It enforces what it
+can: a valid, fresh id for exactly this cart, every rule checked again, and a forced second call above Rs 2,000. In Genie the person is really there, so
+the gateway checks their own words. See the end of [DECISIONS.md](DECISIONS.md).
