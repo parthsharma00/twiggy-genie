@@ -113,7 +113,7 @@ class Turn:
             self.emit("status", {"state": "working"})
             self.state.history.append(Line(role="user", text=text))
             self._handle(self.genie.reader.read(text), reply_to)
-            reply = " ".join(self.lines)
+            reply = " ".join(self.lines).replace(" \n", "\n")
             self.state.history.append(Line(role="genie", text=reply))
             self._save(self.state)
         except Exception:
@@ -896,7 +896,8 @@ class Turn:
         self.state.question = Question(kind=kind, text=text, options=list(options))
         if kind in ("what", "choose", "which"):
             self.state.asked = True
-        self._say(text)
+        # On a line of its own, so that it is easy to see.
+        self._say(f"\n{text}" if self.lines else text)
 
     def _repeat_question(self) -> None:
         if self.state.question:
@@ -995,7 +996,8 @@ def _summary(result: Any) -> str:
     if hasattr(result, "status"):
         return f"{result.status}, Rs {result.total}"
     if hasattr(result, "total"):
-        return f"{len(result.lines)} dishes, Rs {result.total}"
+        portions = sum(line.qty for line in result.lines)
+        return f"{portions} portions, Rs {result.total}"
     return "nothing"
 
 

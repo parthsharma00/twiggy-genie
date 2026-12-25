@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Twiggy Genie</title>
+  <meta name="description" content="Order food by chat. Nothing is placed until you say yes.">
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Twiggy Genie</h1>
+    <p id="who" hidden></p>
+    <div id="menu" hidden>
+      <button type="button" id="new-chat" class="quiet">New chat</button>
+      <button type="button" id="sign-out" class="quiet">Change user</button>
+    </div>
+  </header>
+
+  <main id="start">
+    <form id="start-form">
+      <h2>What can you eat?</h2>
+      <p>Genie only offers dishes that fit these answers, and orders nothing until you say yes.</p>
+      <div class="row">
+        <label>City
+          <select name="city">
+            <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
+            <option>Hyderabad</option><option>Chennai</option><option>Pune</option>
+          </select>
+        </label>
+        <label>Diet
+          <select name="diet">
+            <option value="veg">Vegetarian</option><option value="jain">Jain</option>
+            <option value="eggetarian">Eggetarian</option><option value="nonveg">Everything</option>
+          </select>
+        </label>
+        <label>Budget per order, Rs
+          <input name="budget" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="No limit">
+        </label>
+      </div>
+      <fieldset>
+        <legend>Allergies</legend>
+        <label><input type="checkbox" name="allergens" value="dairy"> Dairy</label>
+        <label><input type="checkbox" name="allergens" value="gluten"> Gluten</label>
+        <label><input type="checkbox" name="allergens" value="soy"> Soy</label>
+        <label><input type="checkbox" name="allergens" value="peanut"> Peanut</label>
+        <label><input type="checkbox" name="allergens" value="tree_nut"> Tree nut</label>
+        <label><input type="checkbox" name="allergens" value="egg"> Egg</label>
+        <label><input type="checkbox" name="allergens" value="shellfish"> Shellfish</label>
+      </fieldset>
+      <button type="submit" class="main">Start ordering</button>
+      <details>
+        <summary>Use an existing token</summary>
+        <label>Token <input name="token" autocomplete="off" spellcheck="false"></label>
+      </details>
+      <p id="start-error" class="error" role="alert"></p>
+    </form>
+  </main>
+
+  <main id="chat" hidden>
+    <section id="talk" aria-label="Chat">
+      <ol id="messages" aria-live="polite"></ol>
+      <div id="answers"></div>
+      <form id="say">
+        <label for="text" class="hidden">Message</label>
+        <input id="text" maxlength="500" autocomplete="off" placeholder="Something spicy under 300">
+        <button type="submit" class="main">Send</button>
+      </form>
+      <p class="small">Messages may be sent to an AI provider, which may use them to improve its products.
+        Your address and token are never sent.</p>
+    </section>
+
+    <aside aria-label="Your order">
+      <section id="ticket" class="ticket"></section>
+      <details id="trace">
+        <summary>What Genie did <span id="trace-count"></span></summary>
+        <ol id="steps"></ol>
+      </details>
+      <details id="profile">
+        <summary>Delivery address</summary>
+        <form id="address-form">
+          <label>Address <input name="address" maxlength="300" required></label>
+          <button type="submit">Save</button>
+          <p id="address-note" role="status"></p>
+        </form>
+      </details>
+    </aside>
+  </main>
+</body>
+</html>

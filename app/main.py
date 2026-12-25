@@ -14,6 +14,7 @@ from app.catalog import load_catalog
 from app.db import Base
 from app.genie.gateway import Genie
 from app.genie.llm import Models
+from app.genie.routes import add_chat_api
 from app.genie.trace import Trace
 from app.mcp_server import create_mcp_server
 from app.settings import Settings
@@ -69,6 +70,7 @@ def create_app(settings: Settings, clock: Callable[[], datetime] = utc_now) -> F
         Models(settings.providers) if settings.providers else None,
         Trace(settings.trace_file) if settings.trace_file else None,
     )
+    add_chat_api(app, app.state.genie, *login)
 
     # Last, because a mount at "/" matches every path that no route above has taken.
     app.mount("/", mcp_app)
