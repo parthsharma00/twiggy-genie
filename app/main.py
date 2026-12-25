@@ -25,7 +25,7 @@ def create_app(settings: Settings, clock: Callable[[], datetime] = utc_now) -> F
     engine = create_engine(settings.database_url, pool_pre_ping=True)
     sessions = sessionmaker(engine, expire_on_commit=False)
 
-    mcp = create_mcp_server(sessions)
+    mcp = create_mcp_server(sessions, shop)
     mcp_app = mcp.streamable_http_app(
         streamable_http_path="/mcp",
         # Keep no sessions in memory, so a restart cannot break a connected client.

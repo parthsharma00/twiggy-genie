@@ -1,5 +1,6 @@
 """Helpers shared by the tests that need a real server."""
 
+import json
 import socket
 import threading
 import time
@@ -68,6 +69,54 @@ def run_server(app: FastAPI) -> Iterator[str]:
         finally:
             server.should_exit = True
             thread.join(timeout=10)
+
+
+class Shopper:
+    """A user with an MCP client, and a REST client to compare it with."""
+
+    def __init__(self, client: Client, rest: httpx2.Client) -> None:
+        self.client = client
+        self.rest = rest
+        self.seen = ""  # everything the tools have answered
+
+    async def call(self, tool: str, **arguments) -> dict:
+        """Call a tool that must succeed. Returns its structured content."""
+        result = await self.client.call_tool(tool, arguments)
+        self.seen += result.model_dump_json()
+        text = result.content[0].text
+        assert not result.is_error, text
+        assert json.loads(text) == result.structured_content
+        return result.structured_content
+
+    async def refuse(self, tool: str, **arguments) -> dict:
+        """Call a tool that must refuse. Returns the error."""
+        result = await self.client.call_tool(tool, arguments)
+        self.seen += result.model_dump_json()
+        assert result.is_error, result.structured_content
+        assert result.structured_content is None
+        body = json.loads(result.content[0].text)
+        assert set(body) == {"error"}
+        error = body["error"]
+        assert set(error) == {"code", "message", "hint", "reasons"}
+        assert error["message"] and error["hint"]
+        for leak in ("Traceback", ".py", "SELECT", "sqlalchemy", "pydantic"):
+            assert leak not in result.content[0].text
+        return error
+
+    async def preview(self, dish_id: str = "D0001", qty: int = 1) -> str:
+        """Add a dish, preview, and return the confirmation id."""
+        await self.call("add_to_cart", dish_id=dish_id, qty=qty)
+        return (await self.call("preview_order"))["confirmation_id"]
+
+
+@asynccontextmanager
+async def shopper(base_url: str, mode: str, **profile) -> AsyncIterator[Shopper]:
+    """Create a user, unlimited unless given, and connect them over MCP."""
+    with httpx2.Client(base_url=base_url, timeout=10) as rest:
+        rest.headers.update(login(rest, **profile))
+        token = rest.headers["Authorization"].removeprefix("Bearer ")
+        async with connect(base_url, token, mode) as client:
+            yield Shopper(client, rest)
 
 
 @asynccontextmanager

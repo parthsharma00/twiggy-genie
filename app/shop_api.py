@@ -41,14 +41,8 @@ class PlaceOrder(Body):
 
 
 async def _show_shop_error(_: Request, error: ShopError) -> JSONResponse:
-    body = {
-        "code": error.code,
-        "message": error.message,
-        "hint": error.hint,
-        "reasons": error.reasons,
-    }
     status = 404 if error.code.endswith("_NOT_FOUND") else 409
-    return JSONResponse({"error": body}, status_code=status)
+    return JSONResponse(error.to_dict(), status_code=status)
 
 
 def add_shop_api(app: FastAPI, shop: Shop, DbSession: Any, CurrentUser: Any) -> None:

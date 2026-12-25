@@ -21,6 +21,7 @@ HINTS = {
     "HIGH_VALUE_CONFIRMATION_REQUIRED": "Ask the user again, then call place_order again with the same id.",
     "ORDER_NOT_FOUND": "Use an order id returned by place_order.",
     "ORDER_NOT_CANCELLABLE": "The kitchen has started. Use track_order to follow the order.",
+    "INVALID_ARGUMENTS": "Correct the arguments that the message names, then call the tool again.",
 }
 
 
@@ -33,3 +34,14 @@ class ShopError(Exception):
         self.message = message
         self.hint = HINTS[self.code]
         self.reasons = [str(reason) for reason in reasons]  # every policy reason
+
+    def to_dict(self) -> dict:
+        """The same shape over REST and MCP."""
+        return {
+            "error": {
+                "code": self.code,
+                "message": self.message,
+                "hint": self.hint,
+                "reasons": self.reasons,
+            }
+        }

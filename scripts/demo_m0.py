@@ -1,4 +1,4 @@
-"""Demo for M0: start the app, then call `ping` as two users over both protocol versions.
+"""Demo for M0: start the app, then read the cart of two users over both protocol versions.
 
 Run from the repo root: python scripts/demo_m0.py
 """
@@ -38,7 +38,11 @@ async def main() -> None:
             for name in ("asha", "ravi"):
                 body = {"diet": "veg", "allergens": [], "city": "Pune"}
                 created = await http.post(f"{url}/api/eval/token", json=body)
-                tokens[created.json()["token"]] = name
+                token = created.json()["token"]
+                tokens[token] = name
+            item = {"dish_id": "D0001", "qty": 2}  # only the last user's cart
+            headers = {"Authorization": f"Bearer {token}"}
+            await http.post(f"{url}/api/cart/items", headers=headers, json=item)
 
         for token, name in tokens.items():
             for mode in ("legacy", "2026-07-28"):
@@ -46,9 +50,10 @@ async def main() -> None:
                 async with httpx2.AsyncClient(headers=headers) as http:
                     transport = streamable_http_client(f"{url}/mcp", http_client=http)
                     async with Client(transport, mode=mode) as client:
-                        result = await client.call_tool("ping")
+                        result = await client.call_tool("view_cart")
                         version = client.protocol_version
-                print(f"ping as {name}, {version} -> {result.structured_content}")
+                total = result.structured_content["total"]
+                print(f"view_cart as {name}, {version} -> total Rs {total}")
 
         server.should_exit = True
         await serving
