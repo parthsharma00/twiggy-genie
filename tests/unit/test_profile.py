@@ -1,8 +1,11 @@
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app.cart import locked_user
 from app.catalog import City, load_catalog
 from app.db import User
 from app.main import create_app
@@ -159,3 +162,19 @@ def test_users_survive_a_restart(settings: Settings):
         before = api.get("/api/profile", headers=user).json()
     with TestClient(create_app(settings)) as api:
         assert api.get("/api/profile", headers=user).json() == before
+
+
+def test_an_edit_waits_for_the_one_before_it(api: TestClient):
+    """Coordinates that fit the old city must not be saved after a move to a new one."""
+    headers = login(api, city="Pune")
+    user_id = api.get("/api/profile", headers=headers).json()["user_id"]
+    pune = {"address": "12 MG Road", "lat": 18.52, "lng": 73.85}
+    with ThreadPoolExecutor(1) as pool, api.app.state.sessions() as session:
+        with locked_user(session, user_id) as user:
+            edit = pool.submit(api.patch, "/api/profile", headers=headers, json=pune)
+            time.sleep(0.5)  # long enough for the edit to start, and then wait for us
+            assert not edit.done()
+            user.city = "Delhi"
+        assert edit.result().status_code == 422
+    profile = api.get("/api/profile", headers=headers).json()
+    assert (profile["city"], profile["lat"]) == ("Delhi", None)

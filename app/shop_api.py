@@ -8,6 +8,15 @@ from pydantic import BaseModel, ConfigDict, StrictInt
 
 from app.cart import CartView, add_to_cart, clear_cart, set_quantity, view_cart
 from app.errors import ShopError
+from app.orders import (
+    OrderView,
+    Preview,
+    cancel_order,
+    list_orders,
+    place_order,
+    preview_order,
+    track_order,
+)
 from app.search import Menu, SearchFilters, SearchResult, get_menu, search_restaurants
 from app.shop import Shop
 
@@ -25,6 +34,10 @@ class AddItem(Body):
 
 class SetQuantity(Body):
     qty: StrictInt
+
+
+class PlaceOrder(Body):
+    confirmation_id: str
 
 
 async def _show_shop_error(_: Request, error: ShopError) -> JSONResponse:
@@ -70,3 +83,23 @@ def add_shop_api(app: FastAPI, shop: Shop, DbSession: Any, CurrentUser: Any) -> 
         dish_id: str, body: SetQuantity, user: CurrentUser, session: DbSession
     ) -> CartView:
         return set_quantity(shop, session, user.id, dish_id, body.qty)
+
+    @app.post("/api/orders/preview")
+    def preview(user: CurrentUser, session: DbSession) -> Preview:
+        return preview_order(shop, session, user.id)
+
+    @app.post("/api/orders")
+    def place(body: PlaceOrder, user: CurrentUser, session: DbSession) -> OrderView:
+        return place_order(shop, session, user.id, body.confirmation_id)
+
+    @app.get("/api/orders")
+    def get_orders(user: CurrentUser, session: DbSession) -> list[OrderView]:
+        return list_orders(shop, session, user.id)
+
+    @app.get("/api/orders/{order_id}")
+    def get_order(order_id: str, user: CurrentUser, session: DbSession) -> OrderView:
+        return track_order(shop, session, user.id, order_id)
+
+    @app.post("/api/orders/{order_id}/cancel")
+    def cancel(order_id: str, user: CurrentUser, session: DbSession) -> OrderView:
+        return cancel_order(shop, session, user.id, order_id)

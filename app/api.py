@@ -17,11 +17,12 @@ from pydantic import (
 )
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.cart import locked_user
 from app.catalog import Allergen, Catalog, City
 from app.db import User
 from app.eta import distance_km
 from app.policy import Diet, parse_allergens
-from app.users import create_user, find_user
+from app.users import create_user, display_address, find_user
 
 MAX_KM_FROM_CITY = 50
 
@@ -114,7 +115,7 @@ def _to_profile(user: User) -> Profile:
     return Profile(
         user_id=user.id,
         city=user.city,
-        address=user.address or f"City centre, {user.city}",
+        address=display_address(user),
         lat=user.lat,
         lng=user.lng,
         diet=user.diet,
@@ -181,24 +182,29 @@ def add_api(app: FastAPI, catalog: Catalog, DbSession: Any, CurrentUser: Any) ->
 
     @app.patch("/api/profile")
     def patch_profile(
-        body: ProfilePatch, user: CurrentUser, session: DbSession
+        body: ProfilePatch, caller: CurrentUser, session: DbSession
     ) -> Profile:
         """The user's own edit. This is the only way a restriction can be loosened."""
-        changes = body.model_dump(exclude_unset=True)
-        city = changes.get("city", user.city)
-        if body.lat is not None:
-            km = distance_km(body.lat, body.lng, *catalog.centroids[City(city)])
-            if km > MAX_KM_FROM_CITY:
-                message = f"lat and lng are {km:.0f} km from the centre of {city}"
-                problem = {"loc": ["body", "lat"], "msg": message, "type": "too_far"}
-                raise HTTPException(422, detail=[problem])
-        if city != user.city:
-            # The old address is in the old city, so drop it unless a new one was sent.
-            changes = {"address": None, "lat": None, "lng": None} | changes
-        if "allergens" in changes:
-            changes["allergens"] = sorted(changes["allergens"])
+        # Locked, so an edit is checked against the profile as it is when it is saved.
+        with locked_user(session, caller.id) as user:
+            changes = body.model_dump(exclude_unset=True)
+            city = changes.get("city", user.city)
+            if body.lat is not None:
+                km = distance_km(body.lat, body.lng, *catalog.centroids[City(city)])
+                if km > MAX_KM_FROM_CITY:
+                    message = f"lat and lng are {km:.0f} km from the centre of {city}"
+                    problem = {
+                        "loc": ["body", "lat"],
+                        "msg": message,
+                        "type": "too_far",
+                    }
+                    raise HTTPException(422, detail=[problem])
+            if city != user.city:
+                # The old address is in the old city, so drop it unless a new one was sent.
+                changes = {"address": None, "lat": None, "lng": None} | changes
+            if "allergens" in changes:
+                changes["allergens"] = sorted(changes["allergens"])
 
-        for field, value in changes.items():
-            setattr(user, field, value)
-        session.commit()
+            for field, value in changes.items():
+                setattr(user, field, value)
         return _to_profile(user)

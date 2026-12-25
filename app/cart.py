@@ -97,7 +97,7 @@ def add_to_cart(
         new_qty = already + qty if qty >= 1 else qty
         require_allowed(shop, user, items, dish, new_qty)
         if replace_cart:
-            _delete_items(session, user_id)
+            delete_items(session, user_id)
         _save_item(session, user_id, dish_id, new_qty)
         return view_cart(shop, session, user)
 
@@ -109,7 +109,7 @@ def set_quantity(
     dish = _find_dish(shop, dish_id)
     with locked_user(session, user_id) as user:
         if qty == 0:
-            _delete_items(session, user_id, dish_id)
+            delete_items(session, user_id, dish_id)
         else:
             require_allowed(shop, user, cart_items(session, user_id), dish, qty)
             _save_item(session, user_id, dish_id, qty)
@@ -118,7 +118,7 @@ def set_quantity(
 
 def clear_cart(shop: Shop, session: Session, user_id: str) -> CartView:
     with locked_user(session, user_id) as user:
-        _delete_items(session, user_id)
+        delete_items(session, user_id)
         return view_cart(shop, session, user)
 
 
@@ -150,7 +150,7 @@ def _save_item(session: Session, user_id: str, dish_id: str, qty: int) -> None:
     session.flush()
 
 
-def _delete_items(session: Session, user_id: str, dish_id: str | None = None) -> None:
+def delete_items(session: Session, user_id: str, dish_id: str | None = None) -> None:
     query = delete(CartItem).where(CartItem.user_id == user_id)
     if dish_id is not None:
         query = query.where(CartItem.dish_id == dish_id)

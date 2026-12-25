@@ -52,6 +52,10 @@ def diet_profile(user: User) -> DietProfile:
     return DietProfile(diet=user.diet, allergens=frozenset(user.allergens))
 
 
+def display_address(user: User) -> str:
+    return user.address or f"City centre, {user.city}"
+
+
 def user_location(user: User, catalog: Catalog) -> tuple[float, float]:
     """The user's own coordinates, or the middle of their city."""
     if user.lat is None or user.lng is None:

@@ -6,6 +6,8 @@ from fastapi.testclient import TestClient
 from support import error_code, login
 
 from app.catalog import load_catalog
+from app.errors import HINTS
+from app.policy import ReasonCode
 
 CATALOG = load_catalog()
 CLOSED = ["R013", "R026", "R039", "R052", "R065", "R078", "R091", "R104", "R117"]
@@ -141,6 +143,16 @@ def test_every_reason_is_reported(api: TestClient):
     dish = next(d for d in CATALOG.menus["R013"] if d.veg_type != "veg")
     reasons = add(api, user, dish.id).json()["error"]["reasons"]
     assert reasons == ["DIET_VIOLATION", "RESTAURANT_CLOSED"]
+
+
+def test_missing_data_is_refused(api: TestClient):
+    dishes = api.app.state.shop.catalog.dishes
+    dishes["D0001"] = dishes["D0001"].model_copy(update={"allergens": None})
+    assert error_code(add(api, login(api), "D0001")) == "CANNOT_VERIFY"
+
+
+def test_every_policy_reason_has_a_hint():
+    assert {str(reason) for reason in ReasonCode} <= set(HINTS)
 
 
 @pytest.mark.parametrize("dish_id", ["D9999", "", "d0001", "R001"])

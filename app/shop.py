@@ -24,6 +24,10 @@ class Shop:
     enforce_hours: bool = False
     time_scale: float = 1.0
 
+    def now(self) -> datetime:
+        # Always UTC, so a time looks the same before and after it is saved.
+        return self.clock().astimezone(UTC)
+
     def km_to(self, user: User, restaurant: Restaurant) -> float:
         here = user_location(user, self.catalog)
         return distance_km(restaurant.lat, restaurant.lng, *here)
@@ -43,7 +47,7 @@ class Shop:
             dish,
             qty,
             restaurant,
-            self.clock(),
+            self.now(),
             enforce_hours=self.enforce_hours,
         )
 
