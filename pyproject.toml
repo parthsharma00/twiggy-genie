@@ -28,7 +28,7 @@ include = ["app*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["tests"] # so tests can import tests/support.py
+pythonpath = ["tests", "."] # so tests can import tests/support.py and evals
 
 [tool.ruff]
 target-version = "py311"
