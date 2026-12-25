@@ -16,3 +16,4 @@ __pycache__/
 traces/
 evals/.cache/
 *-twiggy_genie_v1.zip
+*.egg-info/
