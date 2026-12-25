@@ -45,6 +45,9 @@ _NOT_IN_DATA = words(
     " sulphites corn honey coconut beef pork gelatin gelatine sugar"
 )
 _MEAT = ["non vegetarian", "non veg", "nonveg", "meat"]
+_MEATS = words(
+    "chicken mutton lamb fish prawn prawns crab beef pork"
+)  # in the names of dishes
 _SPICE = words("spicy spice spices teekha teekhi tikha mirchi masaledar")
 
 # Words that may stand between a cue and the food: "no trace of any nuts".
@@ -58,23 +61,27 @@ _AFTER = words(
     "product products based item items stuff sauce oil powder at all whatsoever of any kind sort food foods"
     " dish dishes either please"
 )
-_SEPARATORS = {",", "and", "or", "nor", "&", "+"}
+SIZES = words("combo large regular special")  # these alone do not make a dish
+_SEPARATORS = {",", "and", "or", "nor", "&", "+", ".", "also", "plus", "as", "well"}
 
 _VERBS = (
     r"(?:eat|have|take|want|like|need|add|put|give|include|tolerate|digest|handle|consume|stand|touch"
-    r"|use|enjoy|do)(?: me| us| him| her)?"
+    r"|use|enjoy|do|drink|get|order|serve|send|bring)(?: me| us| him| her)?"
 )
 _CANNOT = (
     r"(?:don't|dont|do not|doesn't|doesnt|does not|can't|cant|cannot|can not|won't|wont|will not"
-    r"|shouldn't|should not|couldn't|mustn't|must not|never|not allowed to|unable to)"
+    r"|shouldn't|should not|couldn't|mustn't|must not|never|not allowed to|unable to"
+    r"|not supposed to|not able to)"
 )
 _TO = r"(?: badly| severely)?(?: ?(?:to|from|of|against|is|are|:|-)(?= ))+"
 # After these, even an unknown word is something to avoid.
+_ILLNESS = rf"(?:allergic|allergy|allergies|intolerant|intolerances?|sensitive|reactions?|reacts?){_TO}"
 _FIRM = (
-    rf"(?:allergic|allergy|allergies|intolerant|intolerances?|sensitive|reactions?|reacts?){_TO}"
+    rf"(?P<illness>{_ILLNESS})"
     rf"|{_CANNOT} (?:[a-z]+ )?{_VERBS}"
-    r"|no(?! (?:more|less|longer|need|one)\b)|without|avoid|avoiding|skip|minus|except|excluding|exclude"
-    r"|hates?|dislikes?|leave out|stay away from|keep away from|hold the"
+    r"|no more(?! than)|no(?! (?:more|less|longer|need|one)\b)|without|avoid|avoiding|skip|minus|except|excluding|exclude"
+    r"|hates?|dislikes?|leave out|stay away from|keep away from|hold the|against"
+    r"|not a (?:big |huge )?fan of|free (?:from|of)|(?:anything|everything|nothing|all) but|other than|apart from"
 )
 # After these, only a word we know: "not egg" but not "not today".
 _LOOSE = (
@@ -89,10 +96,26 @@ _CUE_AFTER = re.compile(
     r"|(?:could |can |will |would |might )?kills? (?:me|him|her))(?![\w'])"
 )
 _NO_ALLERGY = re.compile(
-    r"\b(?:not|isn't|aren't) (?:allergic|intolerant|sensitive)\b.*?(?=[.,;!?]| but |$)"
+    r"\b(?:not|isn't|aren't) (?:allergic|intolerant|sensitive)\b.*?"
+    r"(?=[.,;!?]| but | except | apart | other | and (?:i|we|he|she|my|also|no|not|can't|cannot)\b|$)"
     r"|\bno (?:known |food )*(?:allergy|allergies|restrictions|intolerances?)\b"
 )
 _ALLERGY = re.compile(r"\b(?:allerg(?:ic|y|ies)|intoleran\w+)\b")
+# If one of these is left when everything else is read, a restriction was probably missed.
+_WARNING = re.compile(
+    rf"(?<![\w'])(?:no|not|never|nothing|none|without|avoid\w*|against|except|allerg\w+|intoleran\w+|{_CANNOT}"
+    r"|sick|ill|unwell|hives|rash|itch\w*|vomit\w*|swell\w*|swollen|hospital|doctor|die|kills?"
+    r"|off limits|i'm off|out of|cut out|stop|stopped|quit|given up|gave up|upsets?|zero|poison\w*|dangerous"
+    r"|nahi|nahin|mat|bina)(?![\w'])"
+)
+_WANTING = re.compile(
+    r"\b(?:with|want|like|love|get|order|add|give|need|craving|extra|more|some)\b"
+)
+_HARMLESS = re.compile(
+    r"\b(?:not (?:more|less|over|above|sure|only|now|yet|bad)|no (?:problem|rush|hurry|worries|idea|issues?|more than)"
+    r"|why not|(?:don't|dont|do not) (?:mind|forget|know|worry|care)|(?:can't|cant|cannot) (?:wait|decide)"
+    r"|(?:don't|dont|do not) (?:want|like) to (?:spend|pay|wait))\b"
+)
 _TOKEN = re.compile(r"[a-z]+(?:'[a-z]+)?|\d+|[^\s\w]")
 
 
@@ -120,13 +143,20 @@ class RestrictionReader:
         """What to avoid, and the message without the words that said so."""
         found = Restrictions()
         text = _NO_ALLERGY.sub(" ; ", text)
+        # "eggless" says "without egg".
+        text = re.sub(
+            r"\b(egg|nut|peanut|dairy|milk|gluten|onion|garlic|meat)less\b",
+            r"without \1",
+            text,
+        )
         has_allergy = _ALLERGY.search(text) is not None
         anything = False
 
         start = 0
         while cue := _CUE.search(text, start):
             tokens = list(_TOKEN.finditer(text, cue.end()))
-            used = self._walk(found, tokens, firm=cue["firm"] is not None)
+            ill = cue["illness"] is not None
+            used = self._walk(found, tokens, cue["firm"] is not None, ill)
             if used:
                 anything = True
                 end = tokens[used - 1].end()
@@ -147,19 +177,26 @@ class RestrictionReader:
             else:
                 start = cue.end()
 
-        if has_allergy and not anything:
-            # "I'm allergic. Peanuts especially": no cue touches the word, so take any allergen named.
+        # The safety net. The cues above cannot cover every way to say this, so if a warning word is left
+        # over, every allergen that is still in the message is avoided too. Wrong at times, but never unsafe.
+        if (has_allergy and not anything) or _WARNING.search(_HARMLESS.sub(" ", text)):
             text = self._take_every_allergen(found, text)
-            found.unclear = not found.allergens
+        elif not _WANTING.search(text):
+            # Nobody asks for "gluten" by itself. Named without any wish for it, it is one to avoid.
+            text = self._take_every_allergen(found, text, only_unsold=True)
+        found.unclear = has_allergy and not anything and not found.allergens
         return found, text
 
     # --- Walking ---
 
-    def _walk(self, found: Restrictions, tokens: list[re.Match], firm: bool) -> int:
+    def _walk(
+        self, found: Restrictions, tokens: list[re.Match], firm: bool, ill: bool
+    ) -> int:
         """Read the foods after a cue. Returns how many tokens belong to them."""
         texts = [token[0] for token in tokens]
         used, at = 0, 0
-        previous, separator = None, None
+        previous: str | None = None
+        between: set[str] = set()
         while True:
             at = _skip(texts, at, _BEFORE)
             kind, value, length = self._sort(texts, at)
@@ -168,24 +205,31 @@ class RestrictionReader:
             if (
                 used
             ):  # is this still part of the list, or already what they want instead?
+                either = bool(between & {"or", "nor"})
+                joined = either or bool(
+                    between & {"and", "&", "+", "also", "plus", "well"}
+                )
+                last = joined or "or" in texts[at : at + 4]  # "fish, chicken or mutton"
                 same_list = (
                     kind in ("allergen", "not in data", "meat")
-                    or (
-                        kind == previous == "dish"
-                        and (length == 1 or separator == "or")
-                    )
-                    or (kind == "cuisine" and separator in ("or", "nor"))
-                    or (kind == "unknown" and firm and separator in ("and", "or"))
+                    or (kind == "dish" and value in _MEATS and last)
+                    or (kind == previous == "dish" and either)
+                    or (kind == "cuisine" and (either or ill))
+                    or (kind == "spice" and joined)
+                    or (kind == "unknown" and firm and joined)
+                    or (kind == "unknown" and ill and _ends_item(texts, at + length))
                 )
+                if "." in between and not joined:
+                    break  # a new sentence
                 if not same_list:
                     break
             elif kind == "unknown" and not firm:
                 break
             self._note(found, kind, value)
             at = used = _skip(texts, at + length, _AFTER)
-            previous, separator = kind, None
+            previous, between = kind, set()
             while at < len(texts) and texts[at] in _SEPARATORS:
-                separator = texts[at]
+                between.add(texts[at])
                 at += 1
         return used
 
@@ -218,11 +262,22 @@ class RestrictionReader:
                 at -= 1
         return used
 
-    def _take_every_allergen(self, found: Restrictions, text: str) -> str:
-        for token in reversed(list(_TOKEN.finditer(text))):
-            if _allergens(token[0]):
-                self._note(found, "allergen", token[0])
-                text = f"{text[: token.start()]} ; {text[token.end() :]}"
+    def _take_every_allergen(
+        self, found: Restrictions, text: str, only_unsold: bool = False
+    ) -> str:
+        """For the safety net. A dish of several words, such as egg fried rice, is left alone."""
+        tokens = list(_TOKEN.finditer(text))
+        texts = [token[0] for token in tokens]
+        at, cuts = 0, []
+        while at < len(texts):
+            kind, value, length = self._sort(texts, at)
+            sold = any(self.dish_word(word) for word in value.split())
+            if kind == "allergen" and not (only_unsold and sold):
+                self._note(found, kind, value)
+                cuts.append((tokens[at].start(), tokens[at + length - 1].end()))
+            at += max(length, 1)
+        for start, end in reversed(cuts):
+            text = f"{text[:start]} ; {text[end:]}"
         return text
 
     # --- Sorting one word, or a few ---
@@ -234,7 +289,7 @@ class RestrictionReader:
         pair, word = " ".join(texts[at : at + 2]), texts[at]
         # A real dish of several words comes first: "egg fried rice" is not about egg alone.
         run = self._dish_run(texts, at)
-        if len(run) > 1:
+        if len(set(run) - SIZES) > 1:
             return "dish", " ".join(run), len(run)
         for text, length in ((pair, 2), (word, 1)):
             if length > len(texts) - at:
@@ -289,10 +344,16 @@ class RestrictionReader:
 
 def _allergens(text: str) -> frozenset[Allergen]:
     """The allergens a word stands for, also if it is slightly misspelt."""
+    if text not in ALLERGEN_WORDS:
+        text = text.removesuffix("s")
     if text not in ALLERGEN_WORDS and len(text) >= 5:
         close = get_close_matches(text, ALLERGEN_WORDS, n=1, cutoff=0.85)
         text = close[0] if close else text
     return frozenset(ALLERGEN_WORDS.get(text, ()))
+
+
+def _ends_item(texts: list[str], at: int) -> bool:
+    return at >= len(texts) or texts[at] in _SEPARATORS
 
 
 def _skip(texts: list[str], at: int, skippable: set[str]) -> int:

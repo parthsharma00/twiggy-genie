@@ -72,6 +72,20 @@ PHRASES = {
     "no egg/no dairy": {A.EGG, A.DAIRY},
     "allergic to seafood": {A.SHELLFISH},
     "no seafood": {A.SHELLFISH},
+    # From the second review.
+    "I'm allergic to nuts and seafood": NUTS | {A.SHELLFISH},
+    "allergic to nuts, seafood": NUTS | {A.SHELLFISH},
+    "I'm allergic to eggs, also peanuts": {A.EGG, A.PEANUT},
+    "I'm allergic to eggs. And peanuts": {A.EGG, A.PEANUT},
+    "allergic to eggs as well as peanuts": {A.EGG, A.PEANUT},
+    "allergic to eggs plus peanuts": {A.EGG, A.PEANUT},
+    "I'm not allergic to anything except peanuts": {A.PEANUT},
+    "I'm not allergic to egg and I can't eat peanuts": {A.PEANUT},
+    "eggless brownie": {A.EGG},
+    "what dishes are gluten free?": {A.GLUTEN},
+    # No rule knows these cues, so the safety net has to catch them.
+    "peanuts and I do not get along": {A.PEANUT},
+    "I puff up with peanuts, never again": {A.PEANUT},
 }
 
 
@@ -105,6 +119,23 @@ CUES = [
     "my allergy is {}",
     "{} makes me ill",
     "masala dosa without {} under 300 for 2",
+    "anything but {}",
+    "anything other than {}",
+    "everything apart from {}",
+    "don't get me anything with {}",
+    "Do not give me anything with {}",
+    "please don't serve me {}",
+    "I'm not supposed to eat {}",
+    "I'm not able to have {}",
+    "I'm not a fan of {}",
+    "something free from {}",
+    "{} make me feel sick",
+    "{} always makes me ill",
+    "I get hives from {}",
+    "I don't drink {}",
+    "no more {} please",
+    "my doctor said no to {}",
+    "we are strictly against {}, no exceptions",
 ]
 
 
@@ -115,6 +146,74 @@ def test_every_way_with_every_allergen_word(cue: str) -> None:
         assert message.allergens >= allergens, (cue, word)
         for wish in message.wishes:
             assert not {w for w in wish.dish if w in ALLERGEN_WORDS}, (cue, word)
+
+
+# Written after the reader was finished, to see how it does with sentences it was not built for.
+# The first try missed 11 of these 40 patterns.
+FRESH = """
+hi, {} is a problem for my kid, she gets sick
+could you make sure there is no {} in it
+please ensure no {} whatsoever
+{} intolerant here
+my wife has a bad {} allergy, get 2 lemon rice
+i break out in hives if i eat {}
+nothing that has {} pls
+i gotta avoid {} for medical reasons
+make it without {} please
+hold the {}
+can you skip the {}?
+{}s are off limits for me
+i stopped eating {}
+i've given up {}
+{} upsets my stomach
+{} doesn't agree with me
+is it possible to get something with no {}?
+i want a dosa but not with {}
+lemon rice minus the {}
+keep {} out of my food
+{} allergies run in my family, so avoid them
+im allergic to {} btw
+allergc to {}
+i cant do {}
+dont include {} in anything
+we have a no {} policy at home
+no {} for me thanks
+{}: no
+{} = allergic
+{} nahi chahiye
+{} mat dalna
+bina {} ke kuch
+mujhe {} se allergy hai
+last time {} sent me to the hospital
+get me anything, just not {}
+i would rather not have {}
+i'm on a {} free diet
+absolutely zero {}
+{} is poison to me
+i'm off {} these days
+""".strip().splitlines()
+
+
+@pytest.mark.parametrize("sentence", FRESH)
+def test_sentences_it_was_not_built_for(sentence: str) -> None:
+    for word, allergens in ALLERGEN_WORDS.items():
+        message = reader.read(sentence.format(word))
+        assert message.allergens >= allergens, word
+        assert not {w for wish in message.wishes for w in wish.dish} & {*ALLERGEN_WORDS}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "something with cheese",
+        "I love milk",
+        "extra cashews please",
+        "paneer",
+        "egg curry",
+    ],
+)
+def test_wanting_a_food_is_not_an_allergy(text: str) -> None:
+    assert reader.read(text).allergens == frozenset()
 
 
 def test_every_pair_of_allergens() -> None:
@@ -161,6 +260,10 @@ def test_the_dish_they_do_want_is_kept(text: str, dish: list[str]) -> None:
         "paneer tikka, no rush",
         "does it contain peanuts?",
         "is it dairy free?",
+        "something with paneer, no hurry",
+        "paneer, I don't want to spend more than 300",
+        "paneer, not over 300",
+        "paneer, not too spicy",
         "remove the paneer tikka",
     ],
 )
@@ -180,12 +283,39 @@ def test_these_do_not_add_a_limit(text: str) -> None:
         ("I'm allergic to mustard and sesame", ["mustard", "sesame"]),
         ("I have a kiwi allergy", ["kiwi"]),
         ("allergic to fish and egg", ["fish"]),
+        ("allergic to kiwi, strawberry and mango", ["kiwi", "strawberry", "mango"]),
     ],
 )
 def test_what_cannot_be_checked_is_never_dropped(text: str, unchecked: list) -> None:
     message = reader.read(text)
     assert message.unchecked == unchecked
     assert message.wishes[0].dish in ([], ["masala", "dosa"])
+
+
+@pytest.mark.parametrize(
+    ("text", "avoid"),
+    [
+        ("I don't eat egg or chicken", ["chicken"]),
+        ("I don't eat fish or chicken", ["fish", "chicken"]),
+        ("I don't eat fish, chicken or mutton", ["fish", "chicken", "mutton"]),
+        ("no beef or mutton", ["mutton"]),
+        ("no egg and chicken", ["chicken"]),
+    ],
+)
+def test_meat_later_in_the_list(text: str, avoid: list[str]) -> None:
+    message = reader.read(text)
+    assert message.avoid == avoid and message.wishes[0].dish == []
+
+
+def test_paneer_is_still_wanted_next_to_another_limit() -> None:
+    for text in (
+        "something with paneer, no onion",
+        "paneer, no peanuts",
+        "no onion, get me idli",
+    ):
+        message = reader.read(text)
+        assert A.DAIRY not in message.allergens, text
+        assert message.wishes[0].dish, text
 
 
 @pytest.mark.parametrize("text", ["I'm allergic", "masala dosa, I have an allergy"])
@@ -217,6 +347,7 @@ def test_a_cuisine_can_be_ruled_out(text: str, cuisine: str) -> None:
         "no spicy food",
         "without spice",
         "non-spicy noodles",
+        "I can't eat dairy or spicy food",
     ],
 )
 def test_a_dislike_of_spice(text: str) -> None:

@@ -48,6 +48,9 @@ log = logging.getLogger(__name__)
 
 Emit = Callable[[str, dict[str, Any]], None]
 _ORDER_QUESTIONS = ("place", "over_budget", "high_value")
+_CANCEL = re.compile(
+    r"\W*(?:(?:yes|yeah|ok|okay|please|no)\W+)*cancel(?: it| that| this)?(?: please)?\W*"
+)
 _WHAT = "What are you in the mood for: a dish, a cuisine or a price limit?"
 
 
@@ -169,10 +172,14 @@ class Turn:
 
     def _handle(self, message: Message, reply_to: str | None) -> None:
         question = self.state.question
+        if _CANCEL.fullmatch(message.text.lower()):
+            self._cancel_what(question)
+            return
         if (
             message.answer
             and reply_to
-            and (question is None or question.id != reply_to)
+            and question is not None
+            and question.id != reply_to
         ):
             self._say("Let me show you what I am asking first.")
             self._repeat_question()
@@ -214,8 +221,6 @@ class Turn:
             actions[message.action]()
         elif message.answer == "yes":
             self._make_preview()  # a yes to nothing: show what there is to say yes to
-        elif message.answer == "no" and "cancel" in message.text.lower():
-            self._ask_cancel()  # nothing is open, so they mean the order
         elif message.answer == "no":
             self._say("Okay.")
         elif wish.compare and self._cart().lines:
@@ -223,12 +228,18 @@ class Turn:
         else:
             self._order(message, changed)
 
+    def _cancel_what(self, question: Question | None) -> None:
+        """ "cancel it" is about the order, or about whatever Genie is asking."""
+        if question is None:
+            self._ask_cancel()
+        elif question.kind == "cancel_order":
+            self.state.question = None
+            self._cancel()
+        else:
+            self._answer(question, Message(text="no", answer="no", wishes=[Wish()]))
+
     def _answer(self, question: Question, message: Message) -> None:
         yes = message.answer == "yes"
-        if question.kind == "cancel_order" and re.fullmatch(
-            r"\W*cancel( it| that)?( please)?\W*", message.text.lower()
-        ):
-            yes = True  # "cancel it" is a no to an order, but a yes here
         if question.kind in _ORDER_QUESTIONS:
             if yes:
                 self.state.agreed.append(question.kind)
@@ -252,6 +263,12 @@ class Turn:
                 self._cancel()
             else:
                 self._say("Okay, your order goes on.")
+        elif question.kind == "allergy" and yes:
+            self._ask("allergy", question.text)  # a yes does not name it
+        elif question.kind == "allergy":
+            waiting = self._name_the_allergy(message)
+            self._add_limits(waiting)
+            self._order(waiting, changed=True)
         elif yes and question.options:
             self._use_option(question, question.options[0], message)
         elif yes:
@@ -264,21 +281,21 @@ class Turn:
         """ "peanuts" is the answer to "what are you allergic to?", and not a wish for peanuts."""
         waiting, self.state.edit = self.state.edit, None
         self.state.question = None
-        if message.answer or message.allergens or message.unchecked:
-            named = message
-        else:
+        named = message
+        if "allerg" not in message.text.lower():
             named = self.genie.reader.read(f"allergic to {message.text}")
-        if waiting is None or message.answer or named.unclear_allergy:
-            return named.model_copy(update={"unclear_allergy": False})
-        # Go on with what they asked for before, now with the allergy known.
-        return waiting.model_copy(
-            update={
-                "allergens": named.allergens,
-                "unchecked": named.unchecked,
-                "avoid": named.avoid,
-                "unclear_allergy": False,
-            }
-        )
+        if waiting is None:
+            return named
+        # Go on with what they asked for before, now with everything they answered.
+        limits = ("diet", "allergens", "unchecked", "avoid", "not_spicy")
+        update = {name: getattr(named, name) for name in limits}
+        if named.unclear_allergy or not (
+            named.allergens or named.unchecked or named.diet
+        ):
+            update["unchecked"] = [
+                "the allergy you mentioned"
+            ]  # said again on every card
+        return waiting.model_copy(update=update | {"unclear_allergy": False})
 
     def _use_option(self, question: Question, option: Option, message: Message) -> None:
         self.state.question = None
@@ -336,7 +353,10 @@ class Turn:
         self._finder = None
         if added or new.diet != old.diet:
             self._take_out_refused()
-        return bool(added or unchecked or mild or new.diet != old.diet)
+        changed = bool(added or unchecked or mild or new.diet != old.diet)
+        if changed and state.question and state.question.kind in _ORDER_QUESTIONS:
+            self._cart_changed()  # the card on screen does not show this yet
+        return changed
 
     def _take_out_refused(self) -> None:
         """Remove cart items that may not be ordered any more, and say so."""
@@ -381,14 +401,8 @@ class Turn:
             wishes = [Wish(qty=wishes[0].qty)]
             self._say("Here is my best guess.")
 
-        most = SPICY - 1 if self.state.not_spicy else 5
         wishes = [
-            wish.model_copy(
-                update={
-                    "qty": wish.qty or self.state.qty,
-                    "max_spice": min(wish.max_spice, most),
-                }
-            )
+            self._to_taste(wish).model_copy(update={"qty": wish.qty or self.state.qty})
             for wish in wishes
         ]
         if any((wish.qty or 1) > MAX_QTY for wish in wishes):
@@ -409,6 +423,12 @@ class Turn:
             )
         else:
             self._offer_nearest(wishes, message.unknown)
+
+    def _to_taste(self, wish: Wish) -> Wish:
+        """The wish, kept below spicy if the user said that they do not like spicy food."""
+        if not self.state.not_spicy:
+            return wish
+        return wish.model_copy(update={"max_spice": min(wish.max_spice, SPICY - 1)})
 
     def _pick(self, wishes: list[Wish]) -> list[Found]:
         """One dish for each wish. The model may choose, but only among dishes that already fit."""
@@ -434,7 +454,7 @@ class Turn:
                 # They want something else, not the same dish again.
                 have = {line.dish_id for line in cart.lines}
                 here = [found for found in here if found.dish.id not in have]
-            if all(finder.find(wish, here) for wish in wishes):
+            if finder.find_together(wishes, here):
                 return here
         return finder.all
 
@@ -578,7 +598,7 @@ class Turn:
             self._order(message, changed=False)
             return
         different: dict[str, Found] = {}
-        for found in self._find().find(message.wishes[0]):
+        for found in self._find().find(self._to_taste(message.wishes[0])):
             different.setdefault(base_name(found.dish.name), found)
         if different:
             self._offer(
@@ -693,7 +713,7 @@ class Turn:
         self._make_preview()
 
     def _swap(self, message: Message, dish_id: str | None = None) -> None:
-        wish = message.wishes[0]
+        wish = self._to_taste(message.wishes[0])
         cart = self._cart()
         if not cart.lines:
             if wish.compare == "less_spicy":  # than what? Then simply not spicy

@@ -121,6 +121,51 @@ async def check_order(url: str, http: httpx2.AsyncClient) -> None:
         check("a refusal has a code", code == "CONFIRMATION_INVALID", code)
 
 
+async def say(http: httpx2.AsyncClient, headers: dict, text: str) -> dict:
+    """Send one chat message. Returns the last event, with the names of all events and the reply."""
+    names, reply, end = [], "", {}
+    request = {"headers": headers, "json": {"text": text}}
+    async with http.stream("POST", "/api/chat", **request) as response:
+        response.raise_for_status()
+        async for line in response.aiter_lines():
+            if line.startswith("event: "):
+                names.append(line.removeprefix("event: "))
+            elif line.startswith("data: "):
+                end = json.loads(line.removeprefix("data: "))
+                reply += end.get("text", "")
+    return end | {"names": names, "reply": reply}
+
+
+async def check_chat(http: httpx2.AsyncClient) -> None:
+    page = await http.get("/")
+    passed = page.status_code == 200 and "Twiggy Genie" in page.text
+    check("the web page", passed, page.status_code)
+
+    token = await new_token(http, "nonveg", "Bengaluru")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    async def orders() -> list[dict]:
+        return (await http.get("/api/orders", headers=headers)).json()
+
+    end = await say(http, headers, "9 masala dosas, I am allergic to soy")
+    kind = (end.get("question") or {}).get("kind")
+    check(
+        "chat shows a preview and asks",
+        kind == "place" and "preview" in end["names"],
+        kind,
+    )
+    end = await say(http, headers, "yes")
+    kind = (end.get("question") or {}).get("kind")
+    passed = kind == "high_value" and await orders() == []
+    check("chat asks again above Rs 2,000", passed, kind)
+    end = await say(http, headers, "yes")
+    placed = await orders()
+    passed = len(placed) == 1 and end.get("stage") == "PLACED"
+    check("chat places the order after the second yes", passed, end.get("stage"))
+    chat = (await http.get("/api/chat", headers=headers)).json()
+    check("chat is saved", len(chat["history"]) == 6 and chat["limits"] == ["no soy"])
+
+
 async def time_first_requests(url: str, http: httpx2.AsyncClient) -> None:
     start = time.perf_counter()
     token = await new_token(http, "veg", "Mumbai")
@@ -144,6 +189,7 @@ async def main(url: str, cold: bool) -> None:
         await check_auth(http)
         await check_tools(url, http)
         await check_order(url, http)
+        await check_chat(http)
     print(f"\n{len(failures)} failed: {failures}" if failures else "\nAll passed")
 
 

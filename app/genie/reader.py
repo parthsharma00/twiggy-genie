@@ -9,7 +9,7 @@ from difflib import get_close_matches
 from pydantic import BaseModel
 
 from app.catalog import Allergen, Catalog
-from app.genie.restrictions import CUISINES, RestrictionReader
+from app.genie.restrictions import CUISINES, SIZES, RestrictionReader
 from app.policy import ALLERGEN_WORDS, Diet
 
 
@@ -83,7 +83,7 @@ _PROFILE = (
     r"|(?:my|the) (?:delivery )?address (?:is|should be)"
     r"|deliver (?:it |this |the order )?to(?! (?:me|us|my|home)\b)"
 )
-_VARIANTS = {"combo", "large", "regular", "special"}
+_DIETS = ["vegetarian", "eggetarian", "vegan", "jain", "nonvegetarian"]
 
 # Words that say nothing about the food itself.
 _FILLER = set(
@@ -106,7 +106,7 @@ _FILLER = set(
     im ive id ill dont doesnt cant isnt whats thats lets sir madam restaurant restaurants place places near
     nearby around here order's evening morning afternoon night day working work kids kid party two's wife
     husband severe severely serious seriously bad badly strong strongly food known life threatening extra safe
-    because rush hurry worries issue issues heavy oily fancy expensive cold boring them longer deathly highly quite mom dad mother father friend colleague colleagues team sure fresh hot warm filling comfort
+    because rush hurry worries issue issues heavy oily fancy expensive cold boring spend pay exceed exception exceptions along again especially them longer deathly highly quite mom dad mother father friend colleague colleagues team sure fresh hot warm filling comfort
     """)
 )
 
@@ -175,6 +175,7 @@ class Reader:
         shared.restaurant = restaurant[0] if restaurant else None
         if message.not_spicy:
             shared.min_spice, shared.max_spice = 0, SPICY - 1
+        rest.text = _spell_diets(rest.text)
         self._read_diet(rest, message)
         if asks_contents:
             message.action = "allergens"
@@ -205,7 +206,8 @@ class Reader:
             wish.max_eta_minutes = 60
 
         limit = (
-            r"under|below|within|less than|max|maximum|up ?to|at most|not more than|no more than|not over|not above"
+            r"(?:don't|dont|do not|can't|cannot|won't) [a-z ]{0,20}(?:more than|over|above)"
+            r"|under|below|within|less than|max|maximum|up ?to|at most|not more than|no more than|not over|not above"
             r"|cheaper than|budget(?: of| is)?"
         )
         rupees = r"(?:rs\.?|inr|rupees|bucks)"
@@ -255,7 +257,7 @@ class Reader:
         message.not_spicy = found.not_spicy
 
     def _read_diet(self, rest: _Rest, message: Message) -> None:
-        if rest.take(r"non veg(?:etarian)?|nonveg"):
+        if rest.take(r"non ?veg(?:etarian)?"):
             pass  # a wider diet than the profile's is never read from chat
         elif rest.take(r"jain"):
             message.diet = Diet.JAIN
@@ -371,7 +373,7 @@ class Reader:
                 unknown.append(word)
         words = list(dict.fromkeys(words))
         # "something special" is not a dish, but "special masala dosa" is.
-        return words if set(words) - _VARIANTS else []
+        return words if set(words) - SIZES else []
 
     def _dish_word(self, word: str) -> str | None:
         if word in _FILLER:
@@ -396,16 +398,29 @@ class Reader:
         return message.diet is not None and re.search(food, clean) is not None
 
 
+def _spell_diets(text: str) -> str:
+    """Plurals and misspellings, because "vegitarians" must not be passed over."""
+
+    def fix(match: re.Match) -> str:
+        close = get_close_matches(match[0], _DIETS, n=1, cutoff=0.85)
+        return close[0] if close else match[0]
+
+    return re.sub(r"[a-z]{4,}", fix, text)
+
+
 def _asks_contents(clean: str) -> list[str] | None:
     """For "does the dosa contain nuts?", the part that names the dish. None for anything else."""
     if re.search(
-        r"\b(allergic|allergy|allergies|i'm|i am|i can't|get me|order)\b", clean
+        r"\b(allergic|allergy|allergies|i'm|i am|i can't|get me|order|not|no|don't|never)\b",
+        clean,
     ):
         return None  # says something about the user, which must not be missed
     if not re.match(r"(is|are|does|do|has|have|what|which|will)\b", clean):
         return None
     if re.match(
-        r"(is|are) there (any|some)|do you|have you|(what|which)\b.*\byou\b", clean
+        r"(is|are) there (any|some)|do you|have you"
+        r"|(what|which)\b(?!.*\b(allergens?|in|contains?)\b)|(what|which)\b.*\byou\b",
+        clean,
     ):
         return None  # looking for food
     named = [w for w in ALLERGEN_WORDS if re.search(rf"\b{w}\b", clean)]

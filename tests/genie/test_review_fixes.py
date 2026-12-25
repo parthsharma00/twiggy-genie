@@ -233,3 +233,107 @@ def test_disliking_spice_is_not_an_order(person) -> None:
     p.say("clear my cart")
     p.say("something spicy")  # it is a taste and not an allergy, so this brings it back
     assert catalog.dishes[next(iter(p.cart))].spice_level >= 4
+
+
+# --- From the second review ---
+
+
+@pytest.mark.parametrize(
+    ("answer", "limits"),
+    [
+        ("peanuts", {"no peanut"}),
+        ("peanuts, no onion", {"no peanut"}),
+        ("peanuts, no dairy", {"no peanut", "no dairy"}),
+        ("eggs, and I am vegetarian", {"veg", "no egg"}),
+        ("I'm allergic to soy", {"no soy"}),
+        ("meat", {"veg"}),
+    ],
+)
+def test_the_whole_answer_about_the_allergy_counts(
+    person, answer: str, limits: set
+) -> None:
+    p = person()
+    p.say("masala dosa, I have an allergy")
+    p.say(answer)
+    assert limits <= set(p.genie.view(p.user_id).limits)
+    assert all("Dosa" in name for name in names(p))  # and the order goes on
+
+
+def test_an_allergy_that_stays_unnamed_is_on_every_card(person) -> None:
+    p = person()
+    p.say("masala dosa, I have an allergy")
+    assert p.say("yes").asks == "allergy"  # a yes does not name it
+    turn = p.say("no")
+    assert "allergy" in str(turn.of("preview")[0]["notes"])
+
+
+@pytest.mark.parametrize(
+    "text", ["cancel it", "cancel", "yes, cancel it", "please cancel"]
+)
+def test_cancelling_from_the_page(person, text: str) -> None:
+    """The page sends "none" when there is no open question."""
+    p = person()
+    p.say("yes", reply_to=p.say("masala dosa").question["id"])
+    turn = p.say(text, reply_to="none")
+    assert turn.asks == "cancel_order"
+    p.say(text, reply_to=turn.question["id"])
+    assert p.orders[0]["status"] == "CANCELLED"
+
+
+def test_cancel_on_a_preview_places_nothing(person) -> None:
+    p = person()
+    p.say("masala dosa")
+    turn = p.say("yes, cancel it")
+    assert p.orders == [] and turn.question is None
+
+
+def test_a_yes_from_the_page_with_no_question(person) -> None:
+    p = person()
+    p.put("D0001")
+    turn = p.say("yes", reply_to="none")
+    assert turn.asks == "place" and p.orders == []
+
+
+def test_disliking_spice_also_holds_for_swaps_and_lists(person) -> None:
+    p = person(city="Delhi")
+    p.say("I don't like spicy food")
+    turn = p.say("show me some noodles")
+    for option in turn.question["options"]:
+        assert catalog.dishes[option["dish_id"]].spice_level <= 3
+    p.say("chilli paneer")
+    p.say("swap it for something else")
+    for dish_id in p.cart:
+        assert catalog.dishes[dish_id].spice_level <= 3
+
+
+def test_a_pair_is_looked_for_in_other_restaurants_too(person) -> None:
+    from app.genie.finder import Finder
+    from app.genie.reader import Reader
+
+    p = person()
+    text = "a masala dosa and a lemon rice under 520"
+    with p.genie.sessions() as session:
+        from app.db import User
+
+        finder = Finder(p.genie.shop, session.get_one(User, p.user_id))
+    wishes = Reader(catalog).read(text).wishes
+    assert finder.find_together(wishes)  # somewhere in the city
+    tight = [r for r in catalog.menus if r in {f.restaurant_id for f in finder.all}]
+    for restaurant_id in tight:
+        here = [f for f in finder.all if f.restaurant_id == restaurant_id]
+        if finder.find_together(wishes, here) or not all(
+            finder.find(w, here) for w in wishes
+        ):
+            continue
+        p.put(here[0].dish.id)
+        assert "No single restaurant" not in p.say(text).text
+        return
+    pytest.skip("every restaurant that has both is cheap enough")
+
+
+def test_a_new_warning_also_counts_when_they_ask_something_else(person) -> None:
+    p = person()
+    old = p.say("masala dosa").question
+    p.say("I have a kiwi allergy, track my order")
+    p.say("yes", reply_to=old["id"])
+    assert p.orders == []
