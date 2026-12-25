@@ -3,7 +3,6 @@
 import pytest
 
 from app.catalog import Allergen, load_catalog
-from app.genie.agent import presentable
 
 catalog = load_catalog()
 
@@ -93,22 +92,6 @@ def test_a_stale_yes_brings_the_right_card(person) -> None:
     turn = p.say("yes", reply_to=old["id"])
     [card] = turn.of("preview")
     assert card["lines"][0]["qty"] == 2 and p.orders == []
-
-
-@pytest.mark.parametrize(
-    "claim",
-    [
-        "Raita has no nuts in it.",
-        "It contains no dairy.",
-        "That one is vegan.",
-        "A dosa is gluten friendly.",
-        "It is fully vegetarian.",
-        "Jain people can eat it.",
-        "There is no egg in a dosa.",
-    ],
-)
-def test_the_model_may_not_talk_about_what_is_in_a_dish(claim: str) -> None:
-    assert presentable(claim) is None
 
 
 @pytest.mark.parametrize("text", ["cancel it", "cancel", "yes"])

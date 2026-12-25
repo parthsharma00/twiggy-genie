@@ -166,7 +166,10 @@ def test_it_may_not_ask_when_the_request_is_clear(chat) -> None:
 def test_it_may_ask_once_when_it_is_not_clear(chat) -> None:
     p = chat(call("ask_user", {"question": "Warm or cold food?"}))
     turn = p.say("something for a monsoon mood swing")
-    assert turn.asks == "what" and "Warm or cold food?" in turn.text
+    assert turn.asks == "what"
+    assert (
+        turn.text == "What are you in the mood for: a dish, a cuisine or a price limit?"
+    )
     turn = p.say("something for a gloomy monsoon")
     assert turn.asks != "what"
 
@@ -220,6 +223,17 @@ CLAIMS = [
     "How about trying a hearty bowl of soup or a cup of tea?",
     "I recommend the lasagne.",
     "You could try sushi.",
+    # Nothing in these gives them away, so a list of forbidden words let them through.
+    "You could go for a Margherita pizza or some sushi.",
+    "A bowl of ramen sounds lovely tonight.",
+    # What is in a dish, or who may eat it.
+    "Raita has no nuts in it.",
+    "It contains no dairy.",
+    "That one is vegan.",
+    "A dosa is gluten friendly.",
+    "It is fully vegetarian.",
+    "Jain people can eat it.",
+    "There is no egg in a dosa.",
 ]
 
 
@@ -263,10 +277,40 @@ def test_a_menu_can_be_asked_for_by_name(chat, asked: str) -> None:
     assert turn.asks == "place"
 
 
-def test_harmless_words_are_shown(chat) -> None:
+def test_even_harmless_words_are_not_shown(chat) -> None:
+    """Code cannot tell a true sentence from an invented dish, so it shows none of them."""
     p = chat(words("A dosa is a crisp pancake, and an idli is a soft steamed cake."))
     turn = p.say("explain idli versus dosa texture")
-    assert "crisp pancake" in turn.text and p.cart == {}
+    assert "pancake" not in turn.text and p.cart == {}
+
+
+def test_a_model_that_only_talks_is_told_once_to_use_a_tool(chat) -> None:
+    """Gemini sometimes answered in plain text after its search, and the choice was lost."""
+    p = chat(call("search_dishes"), words("I suggest the first one."), add_last_result)
+    # The last two messages are its sentence and the reminder. Before them is the search result.
+    p.genie.models.steps[2] = lambda messages: add_last_result(messages[:-2])
+    turn = p.say("something spicy under 300")
+    by_model = [c["name"] for c in turn.of("tool_call") if c["by"] == "model"]
+    assert by_model == ["search_dishes", "add_to_cart"]
+    assert turn.asks == "place"
+
+    p = chat(words("I would rather talk."))
+    assert p.say("masala dosa").asks == "place"  # the rules finish the job
+    assert len(p.genie.models.sent) == 2
+
+
+def test_the_steps_say_which_model_answered(chat) -> None:
+    p = chat(call("search_dishes"), add_last_result)
+    calls = p.say("masala dosa").of("tool_call")
+    assert [c.get("model") for c in calls if c["by"] == "model"] == ["script-1"] * 2
+    assert not any("model" in c for c in calls if c["by"] == "code")
+
+
+def test_the_steps_say_why_the_rules_took_over(chat) -> None:
+    p = chat(ModelError("gemini: 429"))
+    turn = p.say("masala dosa")
+    assert {"state": "rules", "reason": "gemini: 429"} in turn.of("status")
+    assert turn.asks == "place"
 
 
 def test_a_yes_never_reaches_the_model(chat) -> None:

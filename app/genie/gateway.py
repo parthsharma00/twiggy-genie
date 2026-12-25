@@ -494,18 +494,15 @@ class Turn:
         return {"status": order.status if order else "no orders yet"}
 
     def _let_model_answer(self, wish: Wish, unknown: Sequence[str]) -> bool:
-        """For a message with words that no menu has. True if the model had something to say."""
+        """For a message with words that no menu has. True if the model found something to do."""
         wish = wish.model_copy(update={"dish": []})
         outcome = self._ask_model(self._find().find(wish), wish, clear=False)
         if outcome.found:
             # Code did not understand the request, so this is an offer and not yet an order.
             self._say(f"I could not find {' '.join(unknown)} on any menu here.")
             self._offer([outcome.found], wish.qty, "This might suit you")
-        elif outcome.question is not None:
-            self._ask("what", outcome.question or _WHAT)
-        elif outcome.words:
-            self._say(outcome.words)
-            self._repeat_question()
+        elif outcome.unclear:
+            self._ask("what", _WHAT)
         else:
             return False
         return True

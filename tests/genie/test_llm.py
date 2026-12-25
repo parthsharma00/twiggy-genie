@@ -90,7 +90,8 @@ def test_when_all_fail() -> None:
     with pytest.raises(ModelError) as error:
         m.chat(HELLO, TOOLS, 5)
     assert "key-" not in str(error.value)
-    with pytest.raises(ModelError):
+    assert str(error.value) == "a: HTTPStatusError 500, b: HTTPStatusError 500"
+    with pytest.raises(ModelError, match="a: resting, b: resting"):
         m.chat(HELLO, TOOLS, 5)
 
 

@@ -26,7 +26,7 @@ class Provider:
 
 
 class ModelError(Exception):
-    """No provider could answer. The rules then take over."""
+    """No provider could answer. The text says why, and is safe to show. The rules then take over."""
 
 
 @dataclass(frozen=True)
@@ -57,23 +57,25 @@ class Models:
 
     def chat(self, messages: list[dict], tools: list[dict], seconds: float) -> Reply:
         started = self._clock()
+        problems = []
         for provider in self.providers:
             left = seconds - (self._clock() - started)
             with self._lock:
                 resting = self._resting.get(provider.name, 0) > self._clock()
             if resting or left <= 0:
+                problems.append(f"{provider.name}: {'resting' if resting else 'late'}")
                 continue
             try:
                 return self._ask(provider, messages, tools, min(left, LONGEST_CALL))
             except (httpx2.HTTPError, ValueError, LookupError, TypeError) as error:
                 # Only the kind of error: its text could quote the request.
                 status = getattr(getattr(error, "response", None), "status_code", "")
-                log.warning(
-                    "%s failed: %s %s", provider.name, type(error).__name__, status
-                )
+                problem = f"{type(error).__name__} {status}".strip()
+                problems.append(f"{provider.name}: {problem}")
+                log.warning("%s failed: %s", provider.name, problem)
                 with self._lock:
                     self._resting[provider.name] = self._clock() + REST_SECONDS
-        raise ModelError("no model provider answered")
+        raise ModelError(", ".join(problems))
 
     def _ask(
         self,
