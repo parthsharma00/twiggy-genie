@@ -45,9 +45,9 @@ A push does **not** deploy, because the service was made from a public repositor
 ```
 python scripts/check_model.py                 # does my model key work? Run it with the key in your own terminal
 python scripts/check_live.py URL              # version, tokens, MCP, orders, chat, traps
-python scripts/check_live.py URL --model      # the same traps, answered by the model
+python scripts/check_live.py URL --model      # the model answers, and allergies, budget and injected text hold
 python scripts/check_live.py URL --save       # before a deploy
-python scripts/check_live.py URL --resume     # after it: is the data still there?
+python scripts/check_live.py URL --resume     # after it, with a new commit: is the data still there?
 python scripts/check_live.py URL --cold       # the first requests after 20 idle minutes
 ```
 

@@ -34,6 +34,7 @@ def choose_a_dish(provider: Provider) -> str:
     """The same two steps that Genie needs: search, then add. Returns what went wrong, or nothing."""
     models = Models([provider])
     messages = list(QUESTION)
+    searched = False
     try:
         for _ in range(3):
             message = models._ask(provider, messages, TOOLS, 20).message
@@ -41,7 +42,11 @@ def choose_a_dish(provider: Provider) -> str:
             names = [call["function"]["name"] for call in calls]
             print(f"      it called: {', '.join(names) or 'nothing'}")
             if "add_to_cart" in names:
-                return ""
+                call = calls[names.index("add_to_cart")]
+                chosen = json.loads(call["function"]["arguments"]).get("dish_id")
+                right = searched and chosen == "D0001"
+                return "" if right else f"it chose {chosen!r} without a search result"
+            searched = searched or "search_dishes" in names
             if not calls:
                 return "it answered without using a tool"
             messages.append(message)
