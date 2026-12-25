@@ -70,7 +70,7 @@ def test_no_filters_gives_every_open_restaurant_in_the_users_city(api, city: str
         ({"max_spice": 0}, lambda d, r: d["spice_level"] == 0),
         ({"text": "  Masala DOSA "}, lambda d, r: "Masala Dosa" in d["name"]),
         ({"text": "dosa junction"}, lambda d, r: "Dosa Junction" in r["name"]),
-        ({"text": "seafood"}, lambda d, r: r["cuisine"] == "Seafood"),
+        ({"text": "street food"}, lambda d, r: r["cuisine"] == "Street Food"),
         (
             {"veg_only": True, "max_price": 300, "max_eta_minutes": 35, "min_spice": 4},
             lambda d, r: (
