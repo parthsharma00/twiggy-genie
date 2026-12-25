@@ -1,9 +1,12 @@
 # Progress
 
-**Now:** M0 done: one FastAPI app serves `/healthz` and an authenticated `/mcp` with a temporary `ping` tool.
-**Next:** M1. Exit command: `python -m pytest -q tests/unit tests/contract/test_eval_token.py`
+**Now:** M1 done: validated catalog, policy, hours, ETA, users with tokens, `/api/eval/token` and `/api/profile`.
+**Next:** M2. Exit command: `python -m pytest -q tests/unit tests/contract tests/api`
+**Decide in M2:** may a user order from a restaurant in another city? The spec does not say, and the ETA would be absurd.
+**Left from M1:** M1-09 stays false until M2, because "an empty cart" cannot be tested before carts exist.
 **Open:** answer the questions in WALKTHROUGH_QUESTIONS.md before the freeze.
 **For M3:** any request with an `Origin` header gets a 403 on `/mcp` (no origins are allowed). Check MCP Inspector, then decide.
+**Before the smoke deploy:** Postgres needs a driver (`psycopg`), a new dependency to approve.
 **For M5:** set `ALLOWED_HOSTS` to the deployed host, or every `/mcp` call returns 421.
 
 ## Machine
@@ -25,3 +28,12 @@
   user argument to fake.
 - One `/mcp` serves both old clients (`initialize` handshake) and new ones (stateless, 2026-07-28). The SDK picks by a version header.
 - The tests use a real server on a real port, because the allowed-hosts check depends on the real Host header.
+
+### M1: data, policy, users and tokens (2026-12-25)
+Demo: `.venv/Scripts/python scripts/demo_m1.py`
+- `app/catalog.py` reads both JSON files at startup and refuses to start on any bad row, naming the file, row and field. The restaurant
+  `description` is left out of every dump, so injected text cannot leak by accident.
+- `app/policy.py` holds every food rule in one pure function. It returns all the reasons a dish is refused, and refuses when unsure.
+- `app/hours.py` and `app/eta.py` are small calculations. `now` is passed in, so tests can pick any time.
+- `app/users.py` creates a user and a random token, and stores only the token's hash. REST and `/mcp` both look users up there.
+- `app/api.py` has the token endpoint and the profile routes. A bad value gives a 422 that names the field and the valid choices.

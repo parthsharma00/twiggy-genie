@@ -28,6 +28,14 @@ Short notes on choices the contest brief left open. Drafted with Claude from my 
 20. **MCP is mounted at `/`, after the REST routes.** The cost: a wrong method on a REST path returns 404 instead of 405. I accept that.
 21. **Tests run a real server on a free port**, not an in-process client, so the Host check, startup and auth are tested as deployed.
 22. **Direct dependencies are pinned exactly, and `uv.lock` records the rest**, so `uv sync --frozen` rebuilds exactly what I tested.
+23. **`allergens` is required when creating a token**, even if empty. A misspelt field name then gives an error and does not silently drop an allergy. Other unknown fields are ignored, so an extra field cannot lock a caller out.
+24. **An unknown allergen word is an error, never ignored.** "nuts" could mean two things, so it blocks both peanut and tree_nut.
+25. **The token is the login; there are no passwords.** The contest asks for per-user tokens. I store only a SHA-256 of a 256-bit random token, and tokens do not expire because the site must stay up until 31 Jan.
+26. **The policy returns every reason, and CANNOT_VERIFY when data is unknown.** The user sees everything that is wrong at once, and a gap in the data can never read as "allowed".
+27. **Chat can only tighten a diet.** Loosening it takes the user's own profile edit over REST, which the model has no tool for.
+28. **India time is a fixed +05:30.** India has no daylight saving, and Windows has no time zone database without another package.
+29. **ETA rounds up**, so "within 30 minutes" is never optimistic.
+30. **No migrations tool.** Tables are created at startup if missing. With two tables and no old data, Alembic would only be more to explain.
 
 ## Known weakness, and what I would do next
 Over MCP, every "yes" arrives as a tool call made by a model, so the server cannot verify that a human meant it. The server enforces

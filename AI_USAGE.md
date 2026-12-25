@@ -11,6 +11,8 @@ An honest record: where AI helped, where I checked it, and where I did not use i
 | 2026-12-25 | AI chat that had read the contest page | Advised on the open questions in SPEC 2.3, the schedule and cut order, and the MCP weakness note in DECISIONS.md |
 | 2026-12-25 | Claude Code (Opus 5.6) | M0: read the installed mcp 2.4.1 source, planned the spike (I approved the plan), wrote the code, tests and docs |
 | 2026-12-25 | Claude Code reviewer subagent | Checked the M0 diff against the spec; found that the `ALLOWED_HOSTS` setting had no test |
+| 2026-12-25 | Claude Code (Opus 5.6) | M1: planned it (I approved the plan and its open choices), wrote the code, tests and docs |
+| 2026-12-25 | Claude Code reviewer subagent | Checked the M1 diff: the contract tests did not prove that diet and allergens were saved, and `check_policy` crashed on a missing cart. Both fixed |
 
 ## Where I checked it
 
@@ -20,6 +22,7 @@ An honest record: where AI helped, where I checked it, and where I did not use i
 | 2026-12-25 | The claim that intents 15, 20, 29 and 34 are impossible: queried again before changing how they are scored | Confirmed, even counting closed restaurants |
 | 2026-12-25 | Contest dashboard and rules pages, for dataset sharing and the deadline | No sharing restriction; the two pages disagree on the deadline |
 | 2026-12-25 | M0 code, by tests run by Claude Code: failing first (21 failed), then passing | 28 pass, both protocol versions, over real HTTP |
+| 2026-12-25 | M1 code, by tests run by Claude Code: each part failing first, then passing. One test checks all 3,000 dishes against every diet with a separately written rule | All pass |
 
 ## Where I did not use AI
 

@@ -9,49 +9,49 @@
     "id": "M1-01",
     "milestone": "M1",
     "test": "All 120 restaurants and 3000 dishes load; a malformed row stops boot with a clear error",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M1-02",
     "milestone": "M1",
     "test": "Spice level 0 is accepted; -1 and 6 are rejected",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M1-03",
     "milestone": "M1",
     "test": "Diet matrix: veg, eggetarian, nonveg and jain each allow exactly the specified dishes",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M1-04",
     "milestone": "M1",
     "test": "Every one of the 7 allergens blocks matching dishes; synonyms (moongphali, dahi) map correctly",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M1-05",
     "milestone": "M1",
     "test": "A user message can add restrictions but never remove profile ones",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M1-06",
     "milestone": "M1",
     "test": "check_policy fails closed on unknown diet, allergen or missing data",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M1-07",
     "milestone": "M1",
     "test": "Opening hours: 10:00-23:00 and 18:00-02:00 are correct at each boundary, in Asia/Kolkata",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M1-08",
     "milestone": "M1",
     "test": "ETA = max prep + haversine distance at 25 km/h + 3 min; location defaults to the city centroid",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M1-09",
@@ -63,13 +63,13 @@
     "id": "M1-10",
     "milestone": "M1",
     "test": "POST /api/eval/token returns 422 with a clear body for a bad diet, city or allergen",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M1-11",
     "milestone": "M1",
     "test": "Profile stores address, city, diet, allergens and default budget per user",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M2-01",
