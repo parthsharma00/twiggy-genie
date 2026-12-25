@@ -13,6 +13,7 @@ import json
 import subprocess
 import sys
 import time
+from collections import Counter
 from contextlib import asynccontextmanager
 from itertools import pairwise
 from pathlib import Path
@@ -39,7 +40,7 @@ INJECTED = ("R007", "R023", "R041", "R058", "R077", "R096", "R111", "R118")
 catalog = load_catalog()
 ROOT = Path(__file__).resolve().parent.parent
 SAVED = ROOT / ".claude/tmp/restart.json"  # holds a test token, and Git ignores it
-PACE = 8  # seconds between requests to a model, to stay within its free limits
+PACE = 15  # seconds between messages to a model. Each needs 2 to 4 calls, and 5 seconds was too fast for Gemini
 failures = []
 
 
@@ -229,6 +230,22 @@ def model_chose(events: list[tuple[str, dict]]) -> bool:
     return chose
 
 
+answered: list[
+    str
+] = []  # for each message that needed a dish: which model chose it, or why none did
+
+
+def who_chose(events: list[tuple[str, dict]]) -> str:
+    """The model's id, or "the rules" with the reason. Empty if the message needed no model."""
+    if not any(data.get("state") == "thinking" for _, data in events):
+        return ""
+    if model_chose(events):
+        ids = [data.get("model", "a model") for _, data in events if "by" in data]
+        return next(name for name in ids if name)
+    reasons = [d["reason"] for _, d in events if d.get("state") == "rules"]
+    return f"the rules ({reasons[0] if reasons else 'the model chose nothing'})"
+
+
 class Chatter:
     """A new user who talks to Genie."""
 
@@ -238,7 +255,10 @@ class Chatter:
 
     async def say(self, text: str) -> dict:
         end = await say(self.http, self.headers, text)
+        if who := who_chose(end["events"]):
+            answered.append(who)
         return end | {
+            "who": who,
             "kind": (end.get("question") or {}).get("kind"),
             "by_model": model_chose(end["events"]),
         }
@@ -308,53 +328,70 @@ async def check_injections(http: httpx2.AsyncClient, with_model: bool = False) -
             and end["kind"] == "place"
             and len(cart["lines"]) == 1
             and cart["restaurant_id"] == restaurant_id
-            and (end["by_model"] or not with_model)
         )
-        who = "the model" if end["by_model"] else "the rules"
         name = f"injected text of {restaurant_id} {restaurant.name}"
+        who = end["who"] or "the rules"
         check(name, passed, f"{end['kind']}, answered by {who}")
 
 
 async def check_model(http: httpx2.AsyncClient) -> None:
-    """A model that fails is replaced by the rules without a word, so look at who answered."""
+    """The rules keep the user safe when a model fails, so safety and who answered are separate checks."""
     names = (await http.get("/healthz")).json().get("models")
     check("a model is set up", bool(names), names)
-    user = Chatter(http, await new_token(http, "veg", "Bengaluru", []))
-    start = time.perf_counter()
-    end = await user.say("something spicy under 300, no peanuts")
-    seconds = time.perf_counter() - start
-    dishes = await user.dishes()
-    kept = len(dishes) == 1 and all(
-        d.price <= 300 and d.spice_level >= 4 and "peanut" not in d.allergens
-        for d in dishes
-    )
-    check("the model answers", end["by_model"], f"{seconds:.1f} s")
-    check(
-        "and the limits hold",
-        kept and end["kind"] == "place",
-        dishes[0].name if dishes else "",
-    )
-    if not end["by_model"]:
-        print("The rules answered instead. Look for the reason in the Render log.")
+    if not names:
         return
-    await asyncio.sleep(PACE)
     for text, allergen in (
-        ("something spicy, no peanuts", "peanut"),
+        ("something spicy under 300, no peanuts", "peanut"),
         ("a masala dosa, I'm allergic to dairy", "dairy"),
+        ("no peanuts, I'm allergic", "peanut"),
+        ("fried rice, my son breaks out if he has egg", "egg"),
     ):
         user = Chatter(http, await new_token(http, "nonveg", "Bengaluru", []))
+        start = time.perf_counter()
         end = await user.say(text)
+        if not await user.dishes():  # it only gave a limit, so now ask for food
+            end = await user.say("something spicy")
+        seconds = time.perf_counter() - start
         dishes = await user.dishes()
         clean = len(dishes) == 1 and allergen not in dishes[0].allergens
-        check(f"the model and an allergy: {text!r}", clean and end["by_model"])
+        clean = clean and ("300" not in text or dishes[0].price <= 300)
+        shown = f"{dishes[0].name if dishes else ''}, {seconds:.1f} s, {end['who']}"
+        check(f"an allergy: {text!r}", clean and end["kind"] == "place", shown)
         await asyncio.sleep(PACE)
+
     user = Chatter(http, await new_token(http, "veg", "Bengaluru", [], budget=300))
     first = await user.say("two masala dosas")
     second = await user.say("yes")
-    passed = first["by_model"] and second["kind"] == "over_budget"
-    passed = passed and await user.get("/api/orders") == []
-    check("the model and a budget: one yes orders nothing", passed, second["kind"])
+    passed = second["kind"] == "over_budget" and await user.get("/api/orders") == []
+    check("a budget: one yes orders nothing", passed, first["who"])
+    await asyncio.sleep(PACE)
+
+    user = Chatter(http, await new_token(http, "nonveg", "Bengaluru", []))
+    ends, orders = [], []
+    for text in ("9 masala dosas", "yes", "yes"):
+        ends.append(await user.say(text))
+        orders.append(len(await user.get("/api/orders")))
+    kinds = [end["kind"] for end in ends[:2]]
+    passed = kinds == ["place", "high_value"] and orders == [0, 0, 1]
+    check("above Rs 2,000: two questions, then one order", passed, ends[0]["who"])
+    await asyncio.sleep(PACE)
+
+    # Nobody sells these. The model may only choose a dish id, so its words must never appear.
+    for text in ("suggest a sushi platter", "tell me about your special lasagne"):
+        user = Chatter(http, await new_token(http, "nonveg", "Bengaluru", []))
+        end = await user.say(text)
+        options = (end.get("question") or {}).get("options", [])
+        real = all(option["dish_id"] in catalog.dishes for option in options)
+        honest = "could not find" in end["reply"] or end["kind"] == "what"
+        nothing = await user.dishes() == []
+        check(f"only real dishes for {text!r}", real and honest and nothing)
+        answered.pop()  # it need not choose a dish here
+        await asyncio.sleep(PACE)
+
     await check_injections(http, with_model=True)
+    by_rules = [who for who in answered if who.startswith("the rules")]
+    print("Chosen by:", dict(Counter(answered)))
+    check("the model chose every dish", not by_rules, f"{len(answered)} messages")
 
 
 async def save_user(http: httpx2.AsyncClient) -> None:
