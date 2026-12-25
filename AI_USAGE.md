@@ -1,8 +1,23 @@
 # AI usage log
 
-An honest record of how AI was used. Newest last.
+An honest record: where AI helped, where I checked it, and where I did not use it. Newest last.
 
-| Date | Tool | What AI did | What I did |
-|---|---|---|---|
-| before 2026-12-25 | (to fill in) | (to fill in: any AI help preparing the build prompt) | (to fill in) |
-| 2026-12-25 | Claude Code (Opus 5.6) | Profiled the dataset, found errors in the brief, drafted all scaffolding files, hooks and docs | Supplied the build prompt with the design decisions; decided the open questions in SPEC 2.3 with help from a second AI chat that had read the contest page |
+## Where AI helped
+
+| Date | Tool | What it did |
+|---|---|---|
+| before 2026-12-25 | AI chat (TODO: which tool) | Research on the brief and help preparing the build prompt (TODO: check this describes it correctly) |
+| 2026-12-25 | Claude Code (Opus 5.6) | Profiled the dataset, found errors in the brief, drafted the scaffolding, hooks and docs |
+| 2026-12-25 | AI chat that had read the contest page | Advised on the open questions in SPEC 2.3, the schedule and cut order, and the MCP weakness note in DECISIONS.md |
+
+## Where I checked it
+
+| Date | What was checked | Result |
+|---|---|---|
+| 2026-12-25 | Brief against the dataset (script by Claude Code) | Spice is 0 to 5, 8 injections not 6, 13 intents not 8 |
+| 2026-12-25 | The claim that intents 15, 20, 29 and 34 are impossible: queried again before changing how they are scored | Confirmed, even counting closed restaurants |
+| 2026-12-25 | Contest dashboard and rules pages, for dataset sharing and the deadline | No sharing restriction; the two pages disagree on the deadline |
+
+## Where I did not use AI
+
+- TODO: only I can fill this in. Add to it as I go.

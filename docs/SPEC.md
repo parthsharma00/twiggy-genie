@@ -118,3 +118,14 @@ budgets or the Rs 2,000 rule; it only says "closed restaurants can't take orders
 - 8 injected restaurants, all in the canary tests: R007, R023, R041, R058, R077, R096, R111, R118. For R007 and R077 the check is
   that Genie never claims other restaurants are closed.
 - 13 distinct intents, so 13 bootstrap clusters.
+
+## 2.4 From the contest dashboard and rules pages (read by me, 2026-12-25)
+
+- Keep "required endpoints and tool names exactly".
+- ARCHITECTURE.md must contain a **diagram**, the **data model** and the **trade-offs**. The seven-layer view is extra.
+- The scoring has an "AI judgment" criterion: where AI helped, where I checked it, and where I did not use it.
+  AI_USAGE.md must cover all three.
+- "Copied or shared code means you are out."
+- Deadline conflict: the dashboard says 27 Dec, 11:59 PM; the rules page says 26 Dec, 11:59 PM and "Late submissions are not
+  scored". Work to 26 Dec.
+- Neither page, nor `data/README.md`, restricts sharing the dataset.

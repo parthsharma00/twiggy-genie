@@ -356,7 +356,7 @@
   {
     "id": "M6-06",
     "milestone": "M6",
-    "test": "ARCHITECTURE.md covers the seven-layer view",
+    "test": "ARCHITECTURE.md has a diagram, the data model and trade-offs, plus the seven-layer view",
     "passes": false
   },
   {
@@ -369,6 +369,12 @@
     "id": "M6-08",
     "milestone": "M6",
     "test": "Impossible intents are scored as refuse_or_alternative; RESULTS.md lists each override and gives headline numbers with and without them",
+    "passes": false
+  },
+  {
+    "id": "M6-09",
+    "milestone": "M6",
+    "test": "AI_USAGE.md covers where AI helped, where I checked it, and where I did not use it",
     "passes": false
   }
 ]

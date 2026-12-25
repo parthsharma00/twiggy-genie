@@ -22,7 +22,7 @@ All commands use the project venv (`.venv/Scripts/python`).
 | M3 | `python -m pytest -q tests/mcp` | manual MCP Inspector run by me |
 | M4 | `python -m pytest -q tests/genie` | live run with Ollama |
 | M5 | `python scripts/check_live.py $LIVE_URL` | manual incognito and Inspector check |
-| M6 | `python -m evals.run --trials 3` | README.md and ARCHITECTURE.md complete |
+| M6 | `python -m evals.run --trials 3` | README.md complete; ARCHITECTURE.md has a diagram, data model and trade-offs; AI_USAGE.md covers all three parts |
 
 Every milestone also needs the full suite green: `python -m pytest -q && python -m ruff check .`
 
