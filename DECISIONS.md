@@ -50,6 +50,10 @@ Short notes on choices the contest brief left open. Drafted with Claude from my 
 42. **Search takes simple arguments, not one nested object**, because that is easier for a model to call. The price is that ten fields are written twice; a test fails if they differ.
 43. **Requests with an `Origin` header still get a 403.** Only web pages send one, and no web page needs to call `/mcp`. MCP Inspector sends none, because its own server makes the calls.
 44. **`place_order` is not marked as safe to repeat**, although one id never makes two orders. Above Rs 2,000 the second call places the order, so a client that retries by itself would skip the user's second yes.
+45. **Render plus Neon, both free and both in Singapore.** Render runs a normal Python process, so one service can serve REST, MCP and streaming. Neon keeps the data.
+46. **No SQLite on the host.** Render deletes local files whenever the free service sleeps or redeploys, so every token and order would vanish. I checked: a token made before a 20-minute sleep still works after it.
+47. **Database connections are tested before use and replaced after 4 minutes.** Neon sleeps after 5 idle minutes and drops its connections. At most 15 are open, SQLAlchemy's default.
+48. **No keep-warm ping for now.** After 20 idle minutes the first request took 22.7 seconds, and the next ones under a second. That is below my limit of 30, but it is one measurement, and Render itself says about a minute.
 
 ## Known weakness, and what I would do next
 Over MCP, every "yes" arrives as a tool call made by a model, so the server cannot verify that a human meant it. The server enforces

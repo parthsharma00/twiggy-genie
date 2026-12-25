@@ -1,10 +1,9 @@
 # Progress
 
 **Now:** M3 done, except one manual step: place a full order from MCP Inspector (M3-08 stays false until then).
-**Next:** the smoke deploy, then M4.
+**Live:** https://twiggy-genie-omsu.onrender.com (Render and Neon, Singapore). Every push to `main` may redeploy it.
+**Next:** plan M4.
 **Open:** answer the questions in WALKTHROUGH_QUESTIONS.md before the freeze.
-**Before the smoke deploy:** Postgres needs a driver (`psycopg`), a new dependency to approve.
-**For M5:** set `ALLOWED_HOSTS` to the deployed host, or every `/mcp` call returns 421.
 
 ## Machine
 - RTX 5060 laptop GPU, 8 GB VRAM; 32 GB RAM. Ollama has `qwen3:8b` (5.2 GB), which fits. Use it for M4 and bulk evals.
@@ -49,3 +48,9 @@ Demo: `.venv/Scripts/python scripts/demo_m3.py`
 - The tool descriptions and the server's instructions tell a model what to do next. They are advice: every rule is enforced in code.
 - `app/mcp_server.py` checks tokens, and turns refusals and bad arguments into an error with a code and a hint.
 - A crash is logged on the server, and the client only learns that the tool failed.
+
+### Smoke deploy (2026-12-25)
+Check: `.venv/Scripts/python scripts/check_live.py https://twiggy-genie-omsu.onrender.com` (add `--cold` to time the first requests)
+- All 16 outside checks pass, including ten simultaneous orders, which is the first proof that the per-user lock works on Postgres.
+- Warm: a token takes 0.1 to 0.2 s, an MCP connection with one call about 0.45 s. After 20 idle minutes the first token took 22.7 s.
+- Still to do: `.env.example` lacks `TIME_SCALE`. Claude may not touch that file, so I must save it myself.

@@ -31,6 +31,7 @@ An honest record: where AI helped, where I checked it, and where I did not use i
 | 2026-12-25 | Whether the concurrency tests can fail: the lock was removed in a copy and they were run again | All 4 fail without the lock |
 | 2026-12-25 | M3 tools, by tests run by Claude Code with the official Python client over real HTTP, in both protocol versions: failing first (90 failed), then passing | All pass |
 | 2026-12-25 | MCP Inspector 2.20.0, run by Claude Code: its command line listed the tools, added a dish and showed a refusal; its web page connected | Works. My own full order in Inspector: TODO |
+| 2026-12-25 | The live site, from outside, with `scripts/check_live.py` run by Claude Code | All 16 checks pass, on Postgres; cold start 22.7 s |
 
 ## Where I did not use AI
 

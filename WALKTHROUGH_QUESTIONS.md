@@ -45,3 +45,11 @@ Teach-back questions from each milestone. I answer them in my own words before t
 12. **What the server cannot know** (`app/mcp_tools.py`, `app/orders.py`): `place_order` says "only after the user said yes". Who
     enforces that over MCP? Which rules hold even if the calling model ignores every instruction?
     - Answer:
+
+## Smoke deploy: Render and Neon
+13. **Two sleeping services** (`app/main.py`, `create_engine`): Render sleeps after 15 idle minutes and Neon after 5. What does each do to
+    the first request? What would fail without `pool_pre_ping`?
+    - Answer:
+14. **The lock on Postgres** (`app/cart.py`, `locked_user`): SQLite locks the whole file. What does Postgres lock, and why does the same
+    code still make one order out of ten simultaneous calls?
+    - Answer:
