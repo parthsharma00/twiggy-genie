@@ -22,7 +22,13 @@ def create_app(settings: Settings, clock: Callable[[], datetime] = utc_now) -> F
     """Build a new app. A function, because an MCP session manager can only be started once."""
     catalog = load_catalog()  # raises, and so stops startup, if any row is wrong
     shop = Shop(catalog, clock, settings.enforce_hours, settings.time_scale)
-    engine = create_engine(settings.database_url, pool_pre_ping=True)
+    engine = create_engine(
+        settings.database_url,
+        # Neon sleeps after 5 idle minutes and drops its connections. Test each one before use,
+        # and replace any older than 4 minutes.
+        pool_pre_ping=True,
+        pool_recycle=240,
+    )
     sessions = sessionmaker(engine, expire_on_commit=False)
 
     mcp = create_mcp_server(sessions, shop)

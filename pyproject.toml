@@ -10,6 +10,7 @@ requires-python = ">=3.11"
 dependencies = [
     "fastapi==0.168.4",
     "mcp==2.4.1", # v2 SDK: MCPServer, not FastMCP. Stay below 3.
+    "psycopg[binary]==3.3.11", # Postgres driver, for the deployed app
     "pydantic==2.14.4",
     "sqlalchemy==2.1.10",
     "uvicorn==0.58.0",

@@ -1,4 +1,5 @@
 import pytest
+from sqlalchemy import create_engine
 
 from app.settings import Settings
 
@@ -47,4 +48,22 @@ def test_an_unclear_switch_stops_the_app(monkeypatch: pytest.MonkeyPatch, value:
 def test_a_bad_time_scale_stops_the_app(monkeypatch: pytest.MonkeyPatch, value: str):
     monkeypatch.setenv("TIME_SCALE", value)
     with pytest.raises(ValueError, match="TIME_SCALE"):
+        Settings.from_env()
+
+
+@pytest.mark.parametrize("scheme", ["postgres", "postgresql", "postgresql+psycopg"])
+def test_any_postgres_address_uses_psycopg_3(
+    monkeypatch: pytest.MonkeyPatch, scheme: str
+):
+    rest = "://user:p%40ss@db.example/shop?sslmode=require&channel_binding=require"
+    monkeypatch.setenv("DATABASE_URL", f"  {scheme}{rest}\n")  # pasted with spaces
+    settings = Settings.from_env()
+    assert settings.database_url == f"postgresql+psycopg{rest}"
+    assert create_engine(settings.database_url).driver == "psycopg"
+    assert "p%40ss" not in repr(settings)  # so a log cannot show the password
+
+
+def test_an_empty_database_address_stops_the_app(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("DATABASE_URL", " ")
+    with pytest.raises(ValueError, match="DATABASE_URL"):
         Settings.from_env()
