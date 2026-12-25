@@ -94,6 +94,16 @@ class Order(Base):
     cancelled_at: Mapped[datetime | None]
 
 
+class Chat(Base):
+    """One Genie chat per user."""
+
+    __tablename__ = "chats"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    state: Mapped[dict] = mapped_column(JSON)
+    busy_until: Mapped[datetime | None]  # set while a message is being answered
+
+
 class Token(Base):
     __tablename__ = "tokens"
 

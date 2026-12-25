@@ -237,7 +237,8 @@ def describe(wish: Wish) -> str:
     if wish.dish:
         parts += wish.dish
     else:
-        parts += [wish.cuisine, "dish"] if wish.cuisine else ["dish"]
+        cuisine = [wish.cuisine, "dish"] if wish.cuisine else ["dish"]
+        parts += ["dessert"] if wish.cuisine == "Desserts" else cuisine
     if wish.restaurant:
         parts.append(f"from {wish.restaurant.title()}")
     if wish.max_total is not None:

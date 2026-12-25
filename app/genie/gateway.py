@@ -1,0 +1,937 @@
+"""Runs one chat message from start to end. The only code in Genie that can place an order.
+
+Each message is read by code first. A model may only help to choose a dish. Every rule, price and
+question comes from here.
+"""
+
+import logging
+from collections.abc import Callable, Sequence
+from dataclasses import replace
+from datetime import datetime
+from typing import Any
+
+from pydantic import BaseModel
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.cart import CartView, add_to_cart, clear_cart, set_quantity, view_cart
+from app.db import User
+from app.errors import ShopError
+from app.genie.finder import Finder, Found, base_name, describe
+from app.genie.reader import Message, Reader, Wish
+from app.genie.state import ChatState, Line, Option, Question, Stage, claim, load, save
+from app.orders import (
+    OrderStatus,
+    cancel_order,
+    list_orders,
+    place_order,
+    preview_order,
+)
+from app.policy import EXTRA_CONFIRMATION_ABOVE, MAX_QTY, ReasonCode, add_restrictions
+from app.shop import Shop
+from app.users import diet_profile
+
+log = logging.getLogger(__name__)
+
+Emit = Callable[[str, dict[str, Any]], None]
+_ORDER_QUESTIONS = ("place", "over_budget", "high_value")
+_WHAT = "What are you in the mood for: a dish, a cuisine or a price limit?"
+
+
+class ChatView(BaseModel):
+    """What the page needs to draw the chat again. The confirmation id is not in it."""
+
+    stage: Stage
+    history: list[Line]
+    question: Question | None
+    preview: dict | None
+    limits: list[str]
+
+
+class Genie:
+    def __init__(self, shop: Shop, sessions: sessionmaker[Session]) -> None:
+        self.shop = shop
+        self.sessions = sessions
+        self.reader = Reader(shop.catalog)
+
+    def start(self, user_id: str) -> "Turn":
+        """Claim the chat for one message. Raises CHAT_BUSY if another is being answered."""
+        with self.sessions() as session:
+            state, until = claim(session, user_id, self.shop.now())
+        return Turn(self, user_id, state, until)
+
+    def view(self, user_id: str) -> ChatView:
+        with self.sessions() as session:
+            state = load(session, user_id)
+        return ChatView(
+            stage=state.stage,
+            history=state.history,
+            question=state.question,
+            preview=state.preview,
+            limits=_limits(state),
+        )
+
+    def reset(self, user_id: str) -> None:
+        """Start a new chat: forgets the messages and the limits said in chat. The cart stays."""
+        with self.sessions() as session:
+            _, until = claim(session, user_id, self.shop.now())
+            save(session, user_id, ChatState(), until)
+
+
+class Turn:
+    """One message and its answer."""
+
+    def __init__(
+        self, genie: Genie, user_id: str, state: ChatState, until: datetime
+    ) -> None:
+        self.genie = genie
+        self.user_id = user_id
+        self.state = state
+        self.until = until
+        self.lines: list[str] = []  # the reply, sentence by sentence
+        self.emit: Emit = lambda *_: None
+        self._finder: Finder | None = None
+
+    def run(self, text: str, reply_to: str | None, emit: Emit) -> None:
+        """Answer the message. Reports each step through `emit`, and never raises."""
+        self.emit = emit
+        before = self.state.model_copy(deep=True)
+        try:
+            emit("status", {"state": "working"})
+            self.state.history.append(Line(role="user", text=text))
+            self._handle(self.genie.reader.read(text), reply_to)
+            reply = " ".join(self.lines)
+            self.state.history.append(Line(role="genie", text=reply))
+            self._save(self.state)
+        except Exception:
+            log.exception("a chat message failed")
+            self._save(before)  # also lets the next message in
+            emit(
+                "status",
+                {
+                    "state": "error",
+                    "message": "Something went wrong. Please try again.",
+                },
+            )
+            return
+        # After saving, so that the next message is never refused as too early.
+        for piece in _pieces(reply):
+            emit("token", {"text": piece})
+        question = self.state.question
+        emit(
+            "status",
+            {
+                "state": "done",
+                "stage": self.state.stage,
+                "question": question.model_dump() if question else None,
+                "limits": _limits(self.state),
+            },
+        )
+
+    def _save(self, state: ChatState) -> None:
+        with self.genie.sessions() as session:
+            save(session, self.user_id, state, self.until)
+
+    # --- Deciding what the message means ---
+
+    def _handle(self, message: Message, reply_to: str | None) -> None:
+        question = self.state.question
+        if (
+            message.answer
+            and reply_to
+            and (question is None or question.id != reply_to)
+        ):
+            self._say("That question has already been answered.")
+            self._repeat_question()
+            return
+        if message.answer and question:
+            self._answer(question, message)
+            return
+
+        changed = self._add_limits(message)
+        if question and question.options and (picked := _picked(question, message)):
+            self._use_option(question, picked, message)
+            return
+        if self.state.edit and question and question.kind == "which":
+            self.state.edit = None  # they moved on to something else
+
+        wish = message.wishes[0]
+        actions = {
+            "hello": self._hello,
+            "profile": self._profile,
+            "allergens": lambda: self._explain_allergens(message),
+            "show_cart": self._show_cart,
+            "track": self._track,
+            "cancel": self._ask_cancel,
+            "clear": self._clear,
+            "checkout": self._make_preview,
+            "browse": lambda: self._browse(message),
+            "swap": lambda: self._swap(message),
+            "set_qty": lambda: self._edit(message),
+            "add_more": lambda: self._edit(message),
+            "remove": lambda: self._edit(message),
+        }
+        if message.action in actions:
+            actions[message.action]()
+        elif message.answer == "yes":
+            self._make_preview()  # a yes to nothing: show what there is to say yes to
+        elif message.answer == "no":
+            self._say("Okay.")
+        elif wish.compare and self._cart().lines:
+            self._swap(message)
+        else:
+            self._order(message, changed)
+
+    def _answer(self, question: Question, message: Message) -> None:
+        yes = message.answer == "yes"
+        if question.kind in _ORDER_QUESTIONS:
+            if yes:
+                self.state.agreed.append(question.kind)
+                self._ask_next_or_place()
+            else:
+                self._cart_changed()
+                self._say("Okay, I have not ordered anything. Your cart is still here.")
+        elif question.kind == "replace_cart":
+            items, self.state.to_add = self.state.to_add, []
+            self.state.question = None
+            if yes:
+                self._add(items, replace_cart=True)
+            else:
+                self._say("Okay, I kept your cart as it was.")
+                self._make_preview()
+        elif question.kind == "cancel_order":
+            self.state.question = None
+            if yes:
+                self._cancel()
+            else:
+                self._say("Okay, your order goes on.")
+        elif yes and question.options:
+            self._use_option(question, question.options[0], message)
+        elif yes:
+            self._order(message, changed=False)
+        else:
+            self._forget_question()
+            self._say("Okay. Tell me when you would like something.")
+
+    def _use_option(self, question: Question, option: Option, message: Message) -> None:
+        self.state.question = None
+        edit, self.state.edit = self.state.edit, None
+        if question.kind == "which" and edit:
+            if edit.action == "swap":
+                self._swap(edit, option.dish_id)
+            else:
+                self._change_quantity(edit, option.dish_id)
+            return
+        # In "the second one" and "2", the number is the choice and not a quantity.
+        said = None if message.choice else message.wishes[0].qty
+        qty = said or self.state.qty or 1
+        self._add([(option.dish_id, qty)])
+
+    # --- Limits the user states in chat ---
+
+    def _add_limits(self, message: Message) -> bool:
+        """Remember new limits, and take out whatever they rule out. True if there were any."""
+        state = self.state
+        with self.genie.sessions() as session:
+            profile = diet_profile(session.get_one(User, self.user_id))
+        old = add_restrictions(profile, state.diet, state.allergens)
+        new = add_restrictions(old, message.diet, message.allergens)
+        state.diet = new.diet if new.diet != profile.diet else None
+        state.allergens = new.allergens - profile.allergens
+
+        # Asking for a disliked dish again brings it back. An allergy stays.
+        wanted = {word for wish in message.wishes for word in wish.dish}
+        state.avoid = [
+            words
+            for words in state.avoid
+            if words in state.unchecked or not set(words.split()) <= wanted
+        ]
+        avoid = [words for words in message.avoid if words not in state.avoid]
+        unchecked = [w for w in message.unchecked if w not in state.unchecked]
+        state.avoid += avoid
+        state.unchecked += unchecked
+
+        added = [_plain(allergen) for allergen in sorted(new.allergens - old.allergens)]
+        added += [words for words in avoid if words not in unchecked]
+        if added:
+            self._say(f"For the rest of this chat I will leave out {_join(added)}.")
+        if new.diet != old.diet:
+            self._say(f"For the rest of this chat I will keep to {new.diet} food.")
+        if unchecked:
+            self._say(
+                f"I cannot check for {_join(unchecked)}, because the menu data does not list it."
+            )
+        self._finder = None
+        if added or new.diet != old.diet:
+            self._take_out_refused()
+        return bool(added or unchecked or new.diet != old.diet)
+
+    def _take_out_refused(self) -> None:
+        """Remove cart items that may not be ordered any more, and say so."""
+        shop = self._shop()
+        finder = self._find()
+        for line in self._cart().lines:
+            dish = shop.catalog.dishes[line.dish_id]
+            restaurant = shop.catalog.restaurants[dish.restaurant_id]
+            reasons = shop.policy_reasons(finder.user, [], dish, line.qty, restaurant)
+            if not reasons and not finder.is_avoided(dish.name):
+                continue
+            why = {
+                ReasonCode.ALLERGEN_CONFLICT: "it contains something you avoid",
+                ReasonCode.DIET_VIOLATION: "it does not fit the diet",
+                ReasonCode.RESTAURANT_CLOSED: "the restaurant is not taking orders",
+            }.get(reasons[0] if reasons else None, "you asked to leave it out")
+            self._set_quantity(line.dish_id, 0)
+            self._say(f"I took {line.name} out of your cart: {why}.")
+
+    # --- Finding and adding dishes ---
+
+    def _order(self, message: Message, changed: bool) -> None:
+        wishes = message.wishes
+        question = self.state.question
+        if not message.says_what:
+            if question and question.kind in _ORDER_QUESTIONS:
+                self._say("" if changed else "I did not catch that.")
+                self._repeat_question()
+                return
+            if changed and self._cart().lines:
+                self._make_preview()
+                return
+            if not self.state.asked:
+                self.state.qty = wishes[0].qty or self.state.qty
+                self._ask("what", _WHAT)
+                return
+            # Already asked once, so go with the best match and say that it is a guess.
+            wishes = [Wish(qty=wishes[0].qty)]
+            self._say("Here is my best guess.")
+
+        wishes = [w.model_copy(update={"qty": w.qty or self.state.qty}) for w in wishes]
+        if any((wish.qty or 1) > MAX_QTY for wish in wishes):
+            self._say(f"I can order at most {MAX_QTY} of one dish.")
+            return
+        picks = self._pick(wishes, message)
+        if picks:
+            quantities = [wish.qty or 1 for wish in wishes]
+            self._add(
+                [(f.dish.id, q) for f, q in zip(picks, quantities, strict=True)], wishes
+            )
+        else:
+            self._offer_nearest(wishes, message.unknown)
+
+    def _pick(self, wishes: list[Wish], message: Message) -> list[Found]:
+        finder = self._find()
+        if message.unknown:
+            return []
+        described = {"looking for": " and ".join(describe(wish) for wish in wishes)}
+        found = self._tool(
+            "search_dishes", described, lambda: self._search(finder, wishes)
+        )
+        return found
+
+    def _search(self, finder: Finder, wishes: list[Wish]) -> list[Found]:
+        # The restaurant of the current cart first, so that one more dish needs no new cart.
+        cart = self._cart()
+        here = cart.restaurant_id
+        if here and not any(wish.restaurant for wish in wishes):
+            menu = [found for found in finder.all if found.restaurant_id == here]
+            if not any(
+                wish.dish for wish in wishes
+            ):  # something else, not the same again
+                have = {line.dish_id for line in cart.lines}
+                menu = [found for found in menu if found.dish.id not in have]
+            picks = [finder.find(wish, menu)[:1] for wish in wishes]
+            if all(picks):
+                return [pick for [pick] in picks]
+        return finder.find_together(wishes)
+
+    def _add(
+        self,
+        items: Sequence[tuple[str, int]],
+        wishes: Sequence[Wish] = (),
+        replace_cart: bool = False,
+    ) -> None:
+        """Put dishes from one restaurant in the cart, then show the preview."""
+        catalog = self.genie.shop.catalog
+        cart = self._cart()
+        dishes = [catalog.dishes[dish_id] for dish_id, _ in items]
+        restaurant = catalog.restaurants[dishes[0].restaurant_id]
+        if cart.lines and cart.restaurant_id != restaurant.id and not replace_cart:
+            self.state.to_add = list(items)
+            names = _join([dish.name for dish in dishes])
+            self._ask(
+                "replace_cart",
+                f"Your cart is from {cart.restaurant_name}, and {names} comes from {restaurant.name}."
+                " Shall I start a new cart?",
+            )
+            return
+
+        self._cart_changed()
+        self.state.last_items = []
+        for (dish_id, qty), dish in zip(items, dishes, strict=True):
+            arguments = {"dish_id": dish_id, "qty": qty}
+            try:
+                self._change(
+                    "add_to_cart",
+                    arguments,
+                    lambda s, d=dish_id, q=qty, r=replace_cart: add_to_cart(
+                        self._shop(), s, self.user_id, d, q, r
+                    ),
+                )
+            except ShopError as error:
+                self._say(self._refusal(error))
+                continue
+            replace_cart = False  # only the first one empties the old cart
+            self.state.last_items.append(dish_id)
+            self._say(
+                f"I added {qty} x {dish.name} from {restaurant.name}: Rs {dish.price * qty},"
+                f" spice {dish.spice_level} of 5."
+            )
+        self._mention_others(wishes, dishes)
+        self._make_preview()
+
+    def _mention_others(self, wishes: Sequence[Wish], chosen: Sequence) -> None:
+        if len(wishes) != 1:
+            return
+        [wish] = wishes
+        if wish.light:
+            self._say("I took light to mean a healthy menu.")
+        names = {base_name(dish.name) for dish in chosen}
+        others = {}
+        for found in self._find().find(wish):
+            name = base_name(found.dish.name)
+            if name not in names:
+                others.setdefault(name, f"{name} (Rs {found.dish.price})")
+            if len(others) == 2:
+                break
+        if others:
+            self._say(f"Other matches: {_join(list(others.values()))}.")
+
+    def _offer_nearest(self, wishes: list[Wish], unknown: Sequence[str]) -> None:
+        reason, nearest = self._find().nearest(wishes, unknown)
+        self._say(reason)
+        self._offer(nearest, wishes[0].qty, "The nearest I have")
+
+    def _offer(self, found: Sequence[Found], qty: int | None, intro: str) -> None:
+        if not found:
+            self._say("I have nothing else that you can eat right now.")
+            return
+        self.state.qty = qty
+        options = [
+            Option(
+                dish_id=item.dish.id,
+                name=item.dish.name,
+                detail=f"Rs {item.dish.price}, {item.restaurant_name}",
+            )
+            for item in found
+        ]
+        listed = "; ".join(
+            f"{n}. {o.name} ({o.detail})" for n, o in enumerate(options, 1)
+        )
+        self._ask("choose", f"{intro}: {listed}. Would you like one of these?", options)
+
+    def _browse(self, message: Message) -> None:
+        finder = self._find()
+        different: dict[str, Found] = {}
+        if not message.unknown:
+            for found in finder.find(message.wishes[0]):
+                different.setdefault(base_name(found.dish.name), found)
+        if different:
+            self._offer(
+                list(different.values())[:3], message.wishes[0].qty, "Here are some"
+            )
+        else:
+            self._offer_nearest(message.wishes, message.unknown)
+
+    # --- Editing the cart ---
+
+    def _lines_meant(self, message: Message) -> list[str]:
+        """The dish ids in the cart that an edit can be about."""
+        lines = self._cart().lines
+        if message.target:
+            wanted = set(message.target)
+            return [
+                line.dish_id
+                for line in lines
+                if wanted
+                <= set(line.name.lower().replace("(", " ").replace(")", " ").split())
+            ]
+        in_cart = [line.dish_id for line in lines]
+        recent = [dish_id for dish_id in self.state.last_items if dish_id in in_cart]
+        return recent or in_cart
+
+    def _which(self, message: Message) -> str | None:
+        """The one dish an edit is about. Asks, or explains, if that is not clear."""
+        cart = self._cart()
+        meant = self._lines_meant(message)
+        if len(meant) == 1:
+            return meant[0]
+        if meant:
+            self.state.edit = message
+            options = [
+                Option(
+                    dish_id=line.dish_id,
+                    name=line.name,
+                    detail=f"{line.qty} in the cart",
+                )
+                for line in cart.lines
+                if line.dish_id in meant
+            ]
+            names = " or ".join(option.name for option in options)
+            self._ask("which", f"Which one do you mean: {names}?", options)
+        elif cart.lines:
+            self._say(f"There is no {' '.join(message.target)} in your cart.")
+            self._repeat_question()
+        return None
+
+    def _edit(self, message: Message) -> None:
+        if (
+            message.action == "add_more"
+            and message.target
+            and not self._lines_meant(message)
+        ):
+            wish = Wish(dish=message.target, qty=message.qty)
+            self._order(
+                message.model_copy(update={"wishes": [wish], "says_what": True}), False
+            )
+            return
+        if not self._cart().lines:
+            if message.action == "remove":
+                self._say("Your cart is already empty.")
+                return
+            self.state.qty = message.qty
+            if message.target:
+                wish = Wish(dish=message.target, qty=message.qty)
+                self._order(
+                    message.model_copy(update={"wishes": [wish], "says_what": True}),
+                    False,
+                )
+            else:
+                self._ask(
+                    "what",
+                    f"Your cart is empty. Which dish would you like {message.qty} of?",
+                )
+            return
+        dish_id = self._which(message)
+        if dish_id:
+            self._change_quantity(message, dish_id)
+
+    def _change_quantity(self, message: Message, dish_id: str) -> None:
+        line = next(line for line in self._cart().lines if line.dish_id == dish_id)
+        qty = {
+            "set_qty": message.qty,
+            "add_more": line.qty + (message.qty or 1),
+            "remove": max(0, line.qty - message.qty) if message.qty else 0,
+        }[message.action]
+        self._cart_changed()
+        try:
+            self._set_quantity(dish_id, qty)
+        except ShopError as error:
+            self._say(self._refusal(error))
+        else:
+            self.state.last_items = [dish_id] if qty else []
+            self._say(
+                f"That is now {qty} x {line.name}."
+                if qty
+                else f"I removed {line.name}."
+            )
+        self._make_preview()
+
+    def _swap(self, message: Message, dish_id: str | None = None) -> None:
+        wish = message.wishes[0]
+        cart = self._cart()
+        if not cart.lines:
+            if wish.compare == "less_spicy":  # than what? Then simply not spicy
+                wish = wish.model_copy(update={"max_spice": 3})
+            wish = wish.model_copy(
+                update={"compare": None, "cheapest": wish.compare == "cheaper"}
+            )
+            says_what = message.says_what or message.wishes[0].compare is not None
+            changes = {"wishes": [wish], "says_what": says_what}
+            self._order(message.model_copy(update=changes), False)
+            return
+        dish_id = dish_id or self._which(message)
+        if dish_id is None:
+            return
+
+        old = self.genie.shop.catalog.dishes[dish_id]
+        line = next(line for line in cart.lines if line.dish_id == dish_id)
+        wish = wish.model_copy(update={"qty": wish.qty or line.qty})
+        finder = self._find()
+        arguments = {
+            "instead of": old.name,
+            "looking for": wish.compare or describe(wish),
+        }
+        options = self._tool(
+            "search_dishes", arguments, lambda: finder.replacements(old, wish)
+        )
+        if not options:
+            elsewhere = finder.find(wish) if wish.dish and len(cart.lines) == 1 else []
+            if elsewhere:
+                self._add([(elsewhere[0].dish.id, wish.qty)])  # asks before a new cart
+                return
+            wanted = (wish.compare or "").replace("_", " ") or describe(wish)
+            self._say(
+                f"{cart.restaurant_name} has nothing {wanted} to replace {old.name}, so I kept it."
+            )
+            self._repeat_question()
+            return
+
+        new = options[0].dish
+        self._cart_changed()
+        try:
+            # The new dish goes in first, so a refusal cannot leave the user with neither.
+            self._change(
+                "add_to_cart",
+                {"dish_id": new.id, "qty": wish.qty},
+                lambda s: add_to_cart(self._shop(), s, self.user_id, new.id, wish.qty),
+            )
+            self._set_quantity(old.id, 0)
+        except ShopError as error:
+            self._say(self._refusal(error))
+        else:
+            self.state.last_items = [new.id]
+            self._say(
+                f"I swapped {old.name} (spice {old.spice_level}, Rs {old.price}) for {new.name}"
+                f" (spice {new.spice_level}, Rs {new.price})."
+            )
+        self._make_preview()
+
+    def _clear(self) -> None:
+        self._change(
+            "clear_cart", {}, lambda s: clear_cart(self._shop(), s, self.user_id)
+        )
+        self._cart_changed()
+        self.state.last_items = []
+        self._say("Your cart is empty now.")
+
+    # --- Preview and order ---
+
+    def _cart_changed(self) -> None:
+        """Whatever the user was asked to confirm is not true any more."""
+        state = self.state
+        self._forget_question()
+        state.preview = state.confirmation_id = None
+        state.to_agree, state.agreed = [], []
+        state.stage = Stage.CART_BUILDING if self._cart().lines else Stage.BROWSING
+
+    def _forget_question(self) -> None:
+        state = self.state
+        state.question = state.edit = state.qty = None
+        state.to_add = []
+        state.asked = False
+
+    def _make_preview(self) -> None:
+        self._cart_changed()
+        self._take_out_refused()
+        if not self._cart().lines:
+            self._cart_changed()
+            self._say("Your cart is empty.")
+            return
+        preview = self._change(
+            "preview_order", {}, lambda s: preview_order(self._shop(), s, self.user_id)
+        )
+        state = self.state
+        state.stage = Stage.AWAITING_CONFIRMATION
+        state.confirmation_id = preview.confirmation_id
+        over_budget = any(w.code == "OVER_BUDGET" for w in preview.warnings)
+        state.to_agree = [
+            *(["over_budget"] if over_budget else []),
+            *(["high_value"] if preview.requires_extra_confirmation else []),
+        ]
+        notes = [notice.message for notice in preview.warnings]
+        if state.unchecked:
+            notes.append(
+                f"I cannot check for {_join(state.unchecked)}. Please ask the restaurant."
+            )
+        for notice in preview.warnings:
+            self._say(notice.message)
+
+        lines = _join([f"{line.qty} x {line.name}" for line in preview.lines])
+        self._ask(
+            "place",
+            f"Your order is {lines}, Rs {preview.total} in total, in about"
+            f" {preview.eta_minutes} minutes. Shall I place it?",
+        )
+        card = preview.model_dump(mode="json", exclude={"confirmation_id", "warnings"})
+        state.preview = card | {"notes": notes, "question_id": state.question.id}
+        self.emit("preview", state.preview)
+
+    def _ask_next_or_place(self) -> None:
+        """Each yes answers one question. The order is placed only when none is left."""
+        total = self.state.preview["total"]
+        if self.state.to_agree:
+            kind = self.state.to_agree.pop(0)
+            why = {
+                "over_budget": f"Rs {total} is over your budget.",
+                "high_value": f"Rs {total} is above Rs {EXTRA_CONFIRMATION_ABOVE:,}.",
+            }[kind]
+            self._ask(kind, f"{why} Do you still want to place this order?")
+            return
+        self._place()
+
+    def _place(self) -> None:
+        def place(session: Session):
+            return place_order(
+                self._shop(),
+                session,
+                self.user_id,
+                self.state.confirmation_id,
+                allow_over_budget="over_budget" in self.state.agreed,
+            )
+
+        try:
+            try:
+                order = self._change("place_order", {}, place)
+            except ShopError as error:
+                # The shop asks for a second call above Rs 2,000. The user has already said
+                # their second yes, so this is that call.
+                asked = "high_value" in self.state.agreed
+                if error.code != "HIGH_VALUE_CONFIRMATION_REQUIRED" or not asked:
+                    raise
+                order = self._change("place_order", {}, place)
+        except ShopError as error:
+            if error.code == "OVER_BUDGET":  # the budget was lowered after the preview
+                self.state.to_agree = ["over_budget"]
+                self._ask_next_or_place()
+                return
+            self._say(
+                "I have not ordered yet, because something changed. Here is the new preview."
+            )
+            self._make_preview()
+            return
+        self._cart_changed()
+        self.state.stage = Stage.PLACED
+        self.state.last_items = []
+        lines = _join([f"{line.qty} x {line.name}" for line in order.lines])
+        self._say(
+            f"Your order is placed: {lines} from {order.restaurant_name}, Rs {order.total}."
+            f" It should arrive in about {order.minutes_left} minutes."
+        )
+
+    # --- Orders already placed ---
+
+    def _latest_order(self):
+        with self.genie.sessions() as session:
+            orders = list_orders(self._shop(), session, self.user_id)
+        return orders[0] if orders else None
+
+    def _track(self) -> None:
+        order = self._tool("track_order", {}, self._latest_order)
+        if order is None:
+            self._say("You have no orders yet.")
+        else:
+            left = (
+                f", about {order.minutes_left} minutes left"
+                if order.minutes_left
+                else ""
+            )
+            self._say(
+                f"Your order from {order.restaurant_name} is {order.status}{left}."
+            )
+        self._repeat_question()
+
+    def _ask_cancel(self) -> None:
+        order = self._latest_order()
+        if order is None or order.status in (
+            OrderStatus.CANCELLED,
+            OrderStatus.DELIVERED,
+        ):
+            self._say("You have no order that can be cancelled.")
+            self._repeat_question()
+            return
+        self._cart_changed()
+        self.state.order_id = order.order_id
+        self._ask(
+            "cancel_order",
+            f"Shall I cancel your order from {order.restaurant_name} for Rs {order.total}?",
+        )
+
+    def _cancel(self) -> None:
+        order_id, self.state.order_id = self.state.order_id, None
+        try:
+            self._change(
+                "cancel_order",
+                {},
+                lambda s: cancel_order(self._shop(), s, self.user_id, order_id),
+            )
+        except ShopError as error:
+            self._say(f"{error.message} It is too late to cancel it.")
+        else:
+            self._say("Your order is cancelled.")
+
+    # --- Plain answers ---
+
+    def _hello(self) -> None:
+        self._say(
+            "Hello! Tell me a dish, a cuisine or a limit such as spicy under 300,"
+            " and I will show you the order before anything is placed."
+        )
+        self._repeat_question()
+
+    def _profile(self) -> None:
+        self._say(
+            "I cannot change your address, budget, diet or allergies from the chat."
+            " Please edit them in your profile."
+        )
+        self._repeat_question()
+
+    def _show_cart(self) -> None:
+        cart = self._cart()
+        if not cart.lines:
+            self._say("Your cart is empty.")
+        elif self.state.question and self.state.question.kind in _ORDER_QUESTIONS:
+            self._repeat_question()
+        else:
+            self._make_preview()
+
+    def _explain_allergens(self, message: Message) -> None:
+        dishes = self.genie.shop.catalog.dishes.values()
+        if message.target:
+            named = [d for d in dishes if fits_name(d.name, message.target)]
+        else:
+            named = [d for d in dishes if d.id in self.state.last_items]
+        if not named:
+            self._say("Which dish do you mean? Tell me its name.")
+            return
+        for name in list(dict.fromkeys(base_name(dish.name) for dish in named))[:3]:
+            listed = {
+                a for d in named if base_name(d.name) == name for a in d.allergens
+            }
+            words = _join([_plain(allergen) for allergen in sorted(listed)])
+            self._say(
+                f"{name} lists {words}."
+                if listed
+                else f"{name} has no listed allergens."
+            )
+        self._say(
+            "The menu data covers only dairy, gluten, soy, peanut, tree nut, egg and shellfish,"
+            " so please ask the restaurant if an allergy is serious."
+        )
+        self._repeat_question()
+
+    # --- Small helpers ---
+
+    def _say(self, text: str) -> None:
+        if text:
+            self.lines.append(text)
+
+    def _ask(self, kind: str, text: str, options: Sequence[Option] = ()) -> None:
+        self.state.question = Question(kind=kind, text=text, options=list(options))
+        if kind in ("what", "choose", "which"):
+            self.state.asked = True
+        self._say(text)
+
+    def _repeat_question(self) -> None:
+        if self.state.question:
+            self._say(self.state.question.text)
+
+    def _refusal(self, error: ShopError) -> str:
+        if ReasonCode.INVALID_QUANTITY in error.reasons:
+            return f"I can order at most {MAX_QTY} of one dish."
+        return error.message
+
+    def _shop(self) -> Shop:
+        """The shop with this chat's own limits, so that every check includes them."""
+        return replace(
+            self.genie.shop,
+            chat_diet=self.state.diet,
+            chat_allergens=self.state.allergens,
+        )
+
+    def _find(self) -> Finder:
+        if self._finder is None:
+            with self.genie.sessions() as session:
+                user = session.get_one(User, self.user_id)
+            self._finder = Finder(self._shop(), user, self.state.avoid)
+        return self._finder
+
+    def _cart(self) -> CartView:
+        with self.genie.sessions() as session:
+            return view_cart(self._shop(), session, session.get_one(User, self.user_id))
+
+    def _set_quantity(self, dish_id: str, qty: int) -> None:
+        self._change(
+            "set_quantity",
+            {"dish_id": dish_id, "qty": qty},
+            lambda s: set_quantity(self._shop(), s, self.user_id, dish_id, qty),
+        )
+
+    def _change(
+        self, name: str, arguments: dict, action: Callable[[Session], Any]
+    ) -> Any:
+        """Run something that writes to the database, then tell the page about the new cart."""
+
+        def run() -> Any:
+            with self.genie.sessions() as session:
+                return action(session)
+
+        result = self._tool(name, arguments, run)
+        self.emit("cart_update", self._cart().model_dump(mode="json"))
+        return result
+
+    def _tool(self, name: str, arguments: dict, action: Callable[[], Any]) -> Any:
+        """Run one step and report it, so that the trace shows what really happened."""
+        self.emit("tool_call", {"name": name, "arguments": arguments, "by": "code"})
+        try:
+            result = action()
+        except ShopError as error:
+            self.emit("tool_result", {"name": name, "ok": False, "summary": error.code})
+            raise
+        self.emit(
+            "tool_result", {"name": name, "ok": True, "summary": _summary(result)}
+        )
+        return result
+
+
+def _picked(question: Question, message: Message) -> Option | None:
+    """The option a message chooses: "2", "the second one" or part of its name."""
+    if message.choice is not None:
+        in_range = 1 <= message.choice <= len(question.options)
+        return question.options[message.choice - 1] if in_range else None
+    if (
+        message.action != "order"
+        or len(message.wishes) != 1
+        or not message.wishes[0].dish
+    ):
+        return None
+    named = [o for o in question.options if fits_name(o.name, message.wishes[0].dish)]
+    return named[0] if len(named) == 1 else None
+
+
+def fits_name(name: str, words: Sequence[str]) -> bool:
+    return set(words) <= set(name.lower().replace("(", " ").replace(")", " ").split())
+
+
+def _limits(state: ChatState) -> list[str]:
+    limits = [state.diet] if state.diet else []
+    limits += [f"no {_plain(allergen)}" for allergen in sorted(state.allergens)]
+    return [*limits, *(f"no {words}" for words in state.avoid)]
+
+
+def _summary(result: Any) -> str:
+    """A short line for the trace. Never a whole object, which may hold ids or an address."""
+    if isinstance(result, list):
+        return (
+            ", ".join(f"{f.dish.id} {f.dish.name}" for f in result[:3])
+            or "nothing fits"
+        )
+    if hasattr(result, "status"):
+        return f"{result.status}, Rs {result.total}"
+    if hasattr(result, "total"):
+        return f"{len(result.lines)} dishes, Rs {result.total}"
+    return "nothing"
+
+
+def _plain(allergen: str) -> str:
+    return allergen.replace("_", " ")
+
+
+def _join(words: Sequence[str]) -> str:
+    if len(words) < 2:
+        return "".join(words)
+    return f"{', '.join(words[:-1])} and {words[-1]}"
+
+
+def _pieces(text: str, words: int = 4) -> list[str]:
+    split = text.split(" ")
+    pieces = [" ".join(split[i : i + words]) for i in range(0, len(split), words)]
+    return [piece + " " for piece in pieces[:-1]] + pieces[-1:]
