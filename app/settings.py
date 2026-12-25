@@ -3,6 +3,9 @@
 import math
 import os
 from dataclasses import dataclass, field
+from pathlib import Path
+
+from app.genie.llm import Provider
 
 
 @dataclass(frozen=True)
@@ -12,6 +15,8 @@ class Settings:
     allowed_hosts: tuple[str, ...] = ("localhost:*", "127.0.0.1:*")
     enforce_hours: bool = False
     time_scale: float = 1.0  # 60 makes one real second count as an order minute
+    providers: tuple[Provider, ...] = ()  # tried in this order; none means rules only
+    trace_file: Path | None = None  # holds chat messages, so it is off by default
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -21,6 +26,8 @@ class Settings:
             allowed_hosts=tuple(h.strip() for h in hosts.split(",") if h.strip()),
             enforce_hours=_read_switch("ENFORCE_HOURS", cls.enforce_hours),
             time_scale=_read_scale("TIME_SCALE", cls.time_scale),
+            providers=_read_providers(),
+            trace_file=Path(_text("TRACE_FILE")) if _text("TRACE_FILE") else None,
         )
 
 
@@ -32,6 +39,41 @@ def _read_database_url(default: str) -> str:
     if scheme in ("postgres", "postgresql"):  # what Neon's own string starts with
         scheme = "postgresql+psycopg"
     return scheme + separator + rest
+
+
+def _text(name: str, default: str = "") -> str:
+    return os.environ.get(name, "").strip() or default
+
+
+def _read_providers() -> tuple[Provider, ...]:
+    """Every provider that has what it needs. Models are settings, because old ones get shut down."""
+    google = "https://generativelanguage.googleapis.com/v1beta/openai"
+    ollama = _text("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/") + "/v1"
+    providers = [
+        Provider(
+            "gemini",
+            google,
+            _text("GEMINI_MODEL", "gemini-3.5-flash-lite"),
+            _text("GEMINI_API_KEY"),
+        ),
+        Provider(
+            "groq",
+            "https://api.groq.com/openai/v1",
+            _text("GROQ_MODEL", "openai/gpt-oss-120b"),
+            _text("GROQ_API_KEY"),
+        ),
+        Provider(
+            "openrouter",
+            "https://openrouter.ai/api/v1",
+            _text("OPENROUTER_MODEL"),
+            _text("OPENROUTER_API_KEY"),
+        ),
+        # Runs on this computer, so it needs a model name instead of a key.
+        Provider(
+            "ollama", ollama, _text("OLLAMA_MODEL"), "", {"reasoning_effort": "none"}
+        ),
+    ]
+    return tuple(p for p in providers if p.model and (p.api_key or p.name == "ollama"))
 
 
 def _read_switch(name: str, default: bool) -> bool:

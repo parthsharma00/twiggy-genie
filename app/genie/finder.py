@@ -63,13 +63,16 @@ class Finder:
             fitting = [f for f in fitting if f.cuisine != "Desserts"] or fitting
         return sorted(fitting, key=lambda found: _rank(found, wish))
 
-    def find_together(self, wishes: Sequence[Wish]) -> list[Found]:
+    def find_together(
+        self, wishes: Sequence[Wish], among: Sequence[Found] | None = None
+    ) -> list[Found]:
         """One dish for each wish, all from one restaurant, because a cart holds only one."""
+        among = self.all if among is None else among
         if len(wishes) == 1:
-            return self.find(wishes[0])[:1]
+            return self.find(wishes[0], among)[:1]
         best: list[Found] = []
-        for restaurant_id in dict.fromkeys(f.restaurant_id for f in self.all):
-            menu = [f for f in self.all if f.restaurant_id == restaurant_id]
+        for restaurant_id in dict.fromkeys(f.restaurant_id for f in among):
+            menu = [f for f in among if f.restaurant_id == restaurant_id]
             picks = [self.find(wish, menu)[:1] for wish in wishes]
             if all(picks):
                 flat = [pick for [pick] in picks]
@@ -133,7 +136,8 @@ class Finder:
         reasons = self._refusals(wish)
         if reasons:
             return f"I left out every {describe(_without_limits(wish))} in {city}: {reasons}."
-        return f"I could not find {describe(_without_limits(wish))} in {city}."
+        any_ = "" if wish.dish else "any "
+        return f"I could not find {any_}{describe(_without_limits(wish))} in {city}."
 
     def _restaurant_problem(self, name: str) -> str | None:
         named = [

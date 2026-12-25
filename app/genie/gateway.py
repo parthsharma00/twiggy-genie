@@ -5,6 +5,7 @@ question comes from here.
 """
 
 import logging
+import secrets
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import datetime
@@ -16,9 +17,12 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.cart import CartView, add_to_cart, clear_cart, set_quantity, view_cart
 from app.db import User
 from app.errors import ShopError
+from app.genie.agent import Agent, Outcome
 from app.genie.finder import Finder, Found, base_name, describe
+from app.genie.llm import Models
 from app.genie.reader import Message, Reader, Wish
 from app.genie.state import ChatState, Line, Option, Question, Stage, claim, load, save
+from app.genie.trace import Trace
 from app.orders import (
     OrderStatus,
     cancel_order,
@@ -48,9 +52,17 @@ class ChatView(BaseModel):
 
 
 class Genie:
-    def __init__(self, shop: Shop, sessions: sessionmaker[Session]) -> None:
+    def __init__(
+        self,
+        shop: Shop,
+        sessions: sessionmaker[Session],
+        models: Models | None = None,
+        trace: Trace | None = None,
+    ) -> None:
         self.shop = shop
         self.sessions = sessions
+        self.models = models  # None: the rules choose every dish
+        self.trace = trace
         self.reader = Reader(shop.catalog)
 
     def start(self, user_id: str) -> "Turn":
@@ -87,16 +99,18 @@ class Turn:
         self.user_id = user_id
         self.state = state
         self.until = until
+        self.id = secrets.token_hex(8)
         self.lines: list[str] = []  # the reply, sentence by sentence
-        self.emit: Emit = lambda *_: None
+        self._listener: Emit = lambda *_: None
         self._finder: Finder | None = None
 
     def run(self, text: str, reply_to: str | None, emit: Emit) -> None:
         """Answer the message. Reports each step through `emit`, and never raises."""
-        self.emit = emit
+        self._listener = emit
+        self._trace("message", {"text": text})
         before = self.state.model_copy(deep=True)
         try:
-            emit("status", {"state": "working"})
+            self.emit("status", {"state": "working"})
             self.state.history.append(Line(role="user", text=text))
             self._handle(self.genie.reader.read(text), reply_to)
             reply = " ".join(self.lines)
@@ -105,7 +119,7 @@ class Turn:
         except Exception:
             log.exception("a chat message failed")
             self._save(before)  # also lets the next message in
-            emit(
+            self.emit(
                 "status",
                 {
                     "state": "error",
@@ -115,9 +129,9 @@ class Turn:
             return
         # After saving, so that the next message is never refused as too early.
         for piece in _pieces(reply):
-            emit("token", {"text": piece})
+            self.emit("token", {"text": piece})
         question = self.state.question
-        emit(
+        self.emit(
             "status",
             {
                 "state": "done",
@@ -126,6 +140,14 @@ class Turn:
                 "limits": _limits(self.state),
             },
         )
+
+    def emit(self, name: str, data: dict[str, Any]) -> None:
+        self._trace(name, data)
+        self._listener(name, data)
+
+    def _trace(self, name: str, data: dict[str, Any]) -> None:
+        if self.genie.trace:
+            self.genie.trace.write(self.id, name, data)
 
     def _save(self, state: ChatState) -> None:
         with self.genie.sessions() as session:
@@ -308,6 +330,8 @@ class Turn:
         if any((wish.qty or 1) > MAX_QTY for wish in wishes):
             self._say(f"I can order at most {MAX_QTY} of one dish.")
             return
+        if message.unknown and self._let_model_answer(wishes[0], message.unknown):
+            return
         picks = self._pick(wishes, message)
         if picks:
             quantities = [wish.qty or 1 for wish in wishes]
@@ -318,30 +342,83 @@ class Turn:
             self._offer_nearest(wishes, message.unknown)
 
     def _pick(self, wishes: list[Wish], message: Message) -> list[Found]:
-        finder = self._find()
+        """One dish for each wish. The model may choose, but only among dishes that already fit."""
         if message.unknown:
             return []
+        finder = self._find()
+        among = self._where_to_look(finder, wishes)
+        if len(wishes) == 1:
+            outcome = self._ask_model(
+                finder.find(wishes[0], among), wishes[0], clear=True
+            )
+            if outcome.found:
+                return [outcome.found]
         described = {"looking for": " and ".join(describe(wish) for wish in wishes)}
-        found = self._tool(
-            "search_dishes", described, lambda: self._search(finder, wishes)
+        return self._tool(
+            "search_dishes", described, lambda: finder.find_together(wishes, among)
         )
-        return found
 
-    def _search(self, finder: Finder, wishes: list[Wish]) -> list[Found]:
-        # The restaurant of the current cart first, so that one more dish needs no new cart.
+    def _where_to_look(self, finder: Finder, wishes: list[Wish]) -> list[Found]:
+        """The current cart's restaurant if it has everything, so that no new cart is needed."""
         cart = self._cart()
-        here = cart.restaurant_id
-        if here and not any(wish.restaurant for wish in wishes):
-            menu = [found for found in finder.all if found.restaurant_id == here]
-            if not any(
-                wish.dish for wish in wishes
-            ):  # something else, not the same again
+        if cart.lines and not any(wish.restaurant for wish in wishes):
+            here = [f for f in finder.all if f.restaurant_id == cart.restaurant_id]
+            if not any(wish.dish for wish in wishes):
+                # They want something else, not the same dish again.
                 have = {line.dish_id for line in cart.lines}
-                menu = [found for found in menu if found.dish.id not in have]
-            picks = [finder.find(wish, menu)[:1] for wish in wishes]
-            if all(picks):
-                return [pick for [pick] in picks]
-        return finder.find_together(wishes)
+                here = [found for found in here if found.dish.id not in have]
+            if all(finder.find(wish, here) for wish in wishes):
+                return here
+        return finder.all
+
+    def _ask_model(self, candidates: list[Found], wish: Wish, clear: bool) -> Outcome:
+        if self.genie.models is None or not candidates:
+            return Outcome()
+        roles = {"user": "user", "genie": "assistant"}
+        history = [
+            {"role": roles[line.role], "content": line.text}
+            for line in self.state.history[-7:]
+        ]
+        return Agent(
+            models=self.genie.models,
+            reader=self.genie.reader,
+            candidates=candidates,
+            wish=wish,
+            clear=clear,
+            may_ask=not self.state.asked,
+            look={
+                "view_cart": self._cart_for_model,
+                "track_order": self._order_for_model,
+            },
+            emit=self.emit,
+            on_reply=lambda data: self._trace("chat", data),
+        ).run(history)
+
+    def _cart_for_model(self) -> dict:
+        cart = self._cart()
+        lines = [{"name": line.name, "qty": line.qty} for line in cart.lines]
+        return {"restaurant": cart.restaurant_name, "lines": lines}
+
+    def _order_for_model(self) -> dict:
+        order = self._latest_order()
+        return {"status": order.status if order else "no orders yet"}
+
+    def _let_model_answer(self, wish: Wish, unknown: Sequence[str]) -> bool:
+        """For a message with words that no menu has. True if the model had something to say."""
+        wish = wish.model_copy(update={"dish": []})
+        outcome = self._ask_model(self._find().find(wish), wish, clear=False)
+        if outcome.found:
+            # Code did not understand the request, so this is an offer and not yet an order.
+            self._say(f"I could not find {' '.join(unknown)} on any menu here.")
+            self._offer([outcome.found], wish.qty, "This might suit you")
+        elif outcome.question is not None:
+            self._ask("what", outcome.question or _WHAT)
+        elif outcome.words:
+            self._say(outcome.words)
+            self._repeat_question()
+        else:
+            return False
+        return True
 
     def _add(
         self,
@@ -429,11 +506,12 @@ class Turn:
         self._ask("choose", f"{intro}: {listed}. Would you like one of these?", options)
 
     def _browse(self, message: Message) -> None:
-        finder = self._find()
+        if message.unknown:
+            self._order(message, changed=False)
+            return
         different: dict[str, Found] = {}
-        if not message.unknown:
-            for found in finder.find(message.wishes[0]):
-                different.setdefault(base_name(found.dish.name), found)
+        for found in self._find().find(message.wishes[0]):
+            different.setdefault(base_name(found.dish.name), found)
         if different:
             self._offer(
                 list(different.values())[:3], message.wishes[0].qty, "Here are some"

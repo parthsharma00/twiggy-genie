@@ -120,7 +120,7 @@ def test_a_new_limit_looks_in_the_same_restaurant_first(person) -> None:
 
 def test_a_missing_dessert_is_named_properly(person) -> None:
     turn = person(city="Mumbai", diet="veg").say("a dessert under 150")
-    assert "could not find dessert in Mumbai" in turn.text
+    assert "could not find any dessert in Mumbai" in turn.text
 
 
 def test_a_missing_dish_gets_offers_and_a_choice(person) -> None:

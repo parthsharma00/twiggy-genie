@@ -13,6 +13,8 @@ from app.api import add_api, make_login
 from app.catalog import load_catalog
 from app.db import Base
 from app.genie.gateway import Genie
+from app.genie.llm import Models
+from app.genie.trace import Trace
 from app.mcp_server import create_mcp_server
 from app.settings import Settings
 from app.shop import Shop, utc_now
@@ -61,7 +63,12 @@ def create_app(settings: Settings, clock: Callable[[], datetime] = utc_now) -> F
     add_api(app, catalog, *login)
     add_shop_api(app, shop, *login)
     app.state.shop, app.state.sessions = shop, sessions  # for tests
-    app.state.genie = Genie(shop, sessions)
+    app.state.genie = Genie(
+        shop,
+        sessions,
+        Models(settings.providers) if settings.providers else None,
+        Trace(settings.trace_file) if settings.trace_file else None,
+    )
 
     # Last, because a mount at "/" matches every path that no route above has taken.
     app.mount("/", mcp_app)
