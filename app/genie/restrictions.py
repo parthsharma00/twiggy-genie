@@ -20,6 +20,8 @@ CUISINES = {
     "chinese": "Chinese",
     "north indian": "North Indian",
     "south indian": "South Indian",
+    "north india": "North Indian",
+    "south india": "South Indian",
     "street food": "Street Food",
     "snack": "Street Food",
     "snacks": "Street Food",
@@ -48,7 +50,7 @@ _MEAT = ["non vegetarian", "non veg", "nonveg", "meat"]
 _MEATS = words(
     "chicken mutton lamb fish prawn prawns crab beef pork"
 )  # in the names of dishes
-_SPICE = words("spicy spice spices teekha teekhi tikha mirchi masaledar")
+_SPICE = words("fiery spicy spice spices teekha teekhi tikha mirchi masaledar")
 
 # Words that may stand between a cue and the food: "no trace of any nuts".
 _BEFORE = words(
@@ -62,6 +64,7 @@ _AFTER = words(
     " dish dishes either please"
 )
 SIZES = words("combo large regular special")  # these alone do not make a dish
+_SEA = {"seafood", "sea food"}  # the only cuisine that is also an allergen
 _SEPARATORS = {",", "and", "or", "nor", "&", "+", ".", "also", "plus", "as", "well"}
 
 _VERBS = (
@@ -105,7 +108,7 @@ _ALLERGY = re.compile(r"\b(?:allerg(?:ic|y|ies)|intoleran\w+)\b")
 _WARNING = re.compile(
     rf"(?<![\w'])(?:no|not|never|nothing|none|without|avoid\w*|against|except|allerg\w+|intoleran\w+|{_CANNOT}"
     r"|sick|ill|unwell|hives|rash|itch\w*|vomit\w*|swell\w*|swollen|hospital|doctor|die|kills?"
-    r"|breaks? out|closes? up|reactions?|reacts?|epipen|anaphyla\w*|faints?|chokes?"
+    r"|breaks? out|closes? up|reactions?|reacts?|epipen|anaphyla\w*|faints?|chokes?|enem(?:y|ies)|bad idea|bad for"
     r"|off limits|i'm off|out of|cut out|stop|stopped|quit|given up|gave up|upsets?|zero|poison\w*|dangerous"
     r"|nahi|nahin|mat|bina)(?![\w'])"
 )
@@ -148,6 +151,8 @@ class RestrictionReader:
     def read(self, text: str) -> tuple[Restrictions, str]:
         """What to avoid, and the message without the words that said so."""
         found = Restrictions()
+        for illness, avoid in _ILLNESSES:
+            text = illness.sub(f"allergic to {avoid}", text)
         text = _NO_ALLERGY.sub(" ; ", text)
         # "eggless" says "without egg".
         text = re.sub(
@@ -155,8 +160,6 @@ class RestrictionReader:
             r"without \1",
             text,
         )
-        for illness, avoid in _ILLNESSES:
-            text = illness.sub(f" allergic to {avoid} ", text)
         has_allergy = _ALLERGY.search(text) is not None
         anything = False
 
@@ -222,7 +225,7 @@ class RestrictionReader:
                     kind in ("allergen", "not in data", "meat")
                     or (kind == "dish" and value in _MEATS and last)
                     or (kind == previous == "dish" and either)
-                    or (kind == "cuisine" and (either or ill))
+                    or (kind == "cuisine" and (either or (ill and value in _SEA)))
                     or (kind == "spice" and joined)
                     or (kind == "unknown" and firm and joined)
                     or (kind == "unknown" and ill and _ends_item(texts, at + length))

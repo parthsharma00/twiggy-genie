@@ -216,6 +216,7 @@ class Turn:
             "set_qty": lambda: self._edit(message),
             "add_more": lambda: self._edit(message),
             "remove": lambda: self._edit(message),
+            "double": lambda: self._edit(message),
         }
         if message.action in actions:
             actions[message.action]()
@@ -408,7 +409,8 @@ class Turn:
         if any((wish.qty or 1) > MAX_QTY for wish in wishes):
             self._say(f"I can order at most {MAX_QTY} of one dish.")
             return
-        understood = bool(wishes[0].dish) and not message.about
+        # A strange word does not matter if the rest says what to look for.
+        understood = wishes[0].says_something and not message.about
         picks = self._pick(wishes) if understood or not message.unknown else []
         if message.unknown:
             strange = " ".join(message.unknown)
@@ -672,7 +674,7 @@ class Turn:
             if message.action == "remove":
                 self._say("Your cart is already empty.")
                 return
-            self.state.qty = message.qty
+            self.state.qty = message.qty or 2
             if message.target:
                 wish = Wish(dish=message.target, qty=message.qty)
                 self._order(
@@ -682,7 +684,7 @@ class Turn:
             else:
                 self._ask(
                     "what",
-                    f"Your cart is empty. Which dish would you like {message.qty} of?",
+                    f"Your cart is empty. Which dish would you like {message.qty or 2} of?",
                 )
             return
         dish_id = self._which(message)
@@ -696,6 +698,7 @@ class Turn:
         qty = {
             "set_qty": message.qty,
             "add_more": line.qty + (message.qty or 1),
+            "double": line.qty * 2,
             "remove": max(0, line.qty - message.qty) if message.qty else 0,
         }[message.action]
         self._cart_changed()

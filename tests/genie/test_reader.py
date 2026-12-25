@@ -26,6 +26,9 @@ def wish(text: str) -> dict:
         ("max rs 250 please", {"max_total": 250}),
         ("I've only got 200 bucks, feed me", {"max_total": 200}),
         ("I have 150 rupees", {"max_total": 150}),
+        ("dosa, keep it up to 300", {"dish": ["dosa"], "max_total": 300}),
+        ("that's too expensive", {"compare": "cheaper"}),
+        ("Rs 409 is too much", {"compare": "cheaper"}),
         ("a meal for rs 300", {"max_total": 300}),
         ("I don't want to spend more than 300", {"max_total": 300}),
         ("something, not more than rs 300", {"max_total": 300}),
@@ -65,6 +68,7 @@ def test_limits(text: str, expected: dict) -> None:
         ("a couple of vada pavs", ["vada", "pav"], 2),
         ("a dozen idlis", ["idli"], 12),
         ("half a dozen vada pav", ["vada", "pav"], 6),
+        ("can I have aloo paratha, two of them", ["aloo", "paratha"], 2),
         ("egg fried rice please", ["egg", "fried", "rice"], None),
         ("I want prawn curry", ["prawn", "curry"], None),
         ("panner tikka", ["paneer", "tikka"], None),  # a common misspelling
@@ -80,6 +84,33 @@ def test_dishes_without_an_and_between_them() -> None:
     first, second = reader.read("one dosa two idlis").wishes
     assert (first.dish, first.qty) == (["dosa"], 1)
     assert (second.dish, second.qty) == (["idli"], 2)
+
+
+@pytest.mark.parametrize(
+    "text", ["something over 500 rupees", "a dish that costs more than 300 rupees"]
+)
+def test_a_lowest_price_is_not_a_highest_one(text: str) -> None:
+    message = reader.read(text)
+    assert message.wishes[0].max_total is None and message.wishes[0].qty is None
+    assert message.unknown  # Genie says that it could not use this
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "one of them is allergic to peanuts",
+        "I want this one less oily",
+        "don't double it",
+        "two of them are vegetarian",
+    ],
+)
+def test_these_do_not_change_the_cart(text: str) -> None:
+    assert reader.read(text).action not in ("set_qty", "remove", "double", "add_more")
+
+
+def test_drop_that_for_something_else() -> None:
+    message = reader.read("drop that, I'd rather have vada pav")
+    assert message.action == "swap" and message.wishes[0].dish == ["vada", "pav"]
 
 
 def test_a_day_is_not_a_dish() -> None:
@@ -225,6 +256,10 @@ def test_only_a_whole_yes_or_no_is_an_answer(text: str, answer: str | None) -> N
         ("actually, three of those", "set_qty", [], 3),
         ("just one is enough", "set_qty", [], 1),
         ("only one please", "set_qty", [], 1),
+        ("double that", "double", [], None),
+        ("double it please", "double", [], None),
+        ("take one off", "remove", [], 1),
+        ("one less", "remove", [], 1),
         ("bump it up to 4 plates", "set_qty", [], 4),
         ("I need 6 of them", "set_qty", [], 6),
         ("one more", "add_more", [], 1),
@@ -297,6 +332,9 @@ def test_restaurant_names() -> None:
         ("something nice", False),
         ("I'm starving", False),
         ("feed me", False),
+        ("you choose", False),
+        ("your pick", False),
+        ("whatever you think", False),
         ("feeling peckish", False),
         ("I'm hungry", False),
         ("get me some food", False),

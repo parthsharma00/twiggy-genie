@@ -265,3 +265,39 @@ def test_every_sample_intent(person, intent: dict) -> None:
         assert turn.question["options"]
     if limit := expect.get("max_total"):
         assert sum(dish.price * qty for dish, qty in dishes) <= limit
+
+
+def test_edits_from_the_evals(person) -> None:
+    p = person(city="Delhi", diet="veg")
+    p.say("jeera rice")
+    p.say("double that")
+    assert list(p.cart.values()) == [2]
+    p.say("take one off")
+    assert list(p.cart.values()) == [1]
+    p.say("scrap that, I'd rather have dal makhani")
+    assert "Dal Makhani" in only_dish(p).name
+
+
+@pytest.mark.parametrize(
+    ("text", "cuisine"),
+    [
+        ("something sweet, my nephew is lactose intolerant", "Desserts"),
+        ("what can I get from north india", "North Indian"),
+        ("a zesty chinese dinner", "Chinese"),
+    ],
+)
+def test_a_strange_word_does_not_hide_a_cuisine(
+    person, text: str, cuisine: str
+) -> None:
+    turn = person(city="Delhi").say(text)
+    [card] = turn.of("preview") or [None]
+    ids = [line["dish_id"] for line in card["lines"]] if card else []
+    ids = ids or [option["dish_id"] for option in turn.question["options"]]
+    places = {catalog.restaurants[catalog.dishes[i].restaurant_id].cuisine for i in ids}
+    assert places == {cuisine}
+
+
+def test_the_first_number_of_people_counts(person) -> None:
+    p = person(city="Mumbai")
+    p.say("chinese for two, one of us has a shellfish thing")
+    assert list(p.cart.values()) == [2]

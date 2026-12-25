@@ -38,6 +38,11 @@ class Wish(BaseModel):
     cheapest: bool = False  # also a preference
     compare: str | None = None  # less_spicy, more_spicy or cheaper than another dish
 
+    @property
+    def says_something(self) -> bool:
+        """Whether it names anything to search for, besides how many."""
+        return bool(self.model_dump(exclude_defaults=True, exclude={"qty", "compare"}))
+
 
 class Message(BaseModel):
     text: str
@@ -64,6 +69,7 @@ _NUMBER_WORDS = _words(
 )
 _NUMBERS = {word: number for number, word in enumerate(_NUMBER_WORDS)}
 _N = rf"(\d{{1,4}}|{'|'.join(_NUMBER_WORDS)})"
+_ENDS = r"(?=(?: please)? *(?:$|[.,;!?]))"  # nothing else may follow in this part
 _ORDINALS = {"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3}
 
 _YES = (
@@ -106,7 +112,7 @@ _FILLER = set(
     im ive id ill dont doesnt cant isnt whats thats lets sir madam restaurant restaurants place places near
     nearby around here order's evening morning afternoon night day working work kids kid party two's wife
     husband severe severely serious seriously bad badly strong strongly food known life threatening extra safe
-    because rush hurry worries issue issues heavy oily fancy expensive cold boring spend pay exceed exception exceptions along again especially starving famished peckish feed mind
+    because rush hurry worries issue issues heavy oily fancy expensive cold boring spend pay exceed exception exceptions along again especially son daughter brother sister roommate youve ideas thing got choose choice pick decide starving famished peckish feed mind
         monday mondays tuesday tuesdays wednesday wednesdays thursday thursdays friday fridays saturday
         saturdays sunday sundays them longer deathly highly quite mom dad mother father friend colleague colleagues team sure fresh hot warm filling comfort
     """)
@@ -135,6 +141,10 @@ def _tidy(text: str) -> str:
     text = re.sub(r"(?<=\d),(?=\d{3})", "", text)
     text = re.sub(r"(?<=[a-z])-(?=[a-z])", " ", text)
     text = re.sub(r"(?<=[a-z])/(?=[a-z])", " , ", text)
+    # "bump it up to 4" is about portions, while "keep it up to 300" is a price.
+    text = re.sub(
+        r"\b(bump|raise|increase|bring) (it|that|this|them) up to\b", r"\1 \2 to", text
+    )
     return " ".join(text.split())
 
 
@@ -173,6 +183,7 @@ class Reader:
         asks_contents = _asks_contents(clean)
         if not asks_contents:
             self._read_restrictions(rest, message)
+        self._read_lowest_price(rest, message, clean)
         shared = self._read_limits(rest)
         shared.restaurant = restaurant[0] if restaurant else None
         if message.not_spicy:
@@ -196,6 +207,14 @@ class Reader:
 
     # --- Limits that hold for every dish in the message ---
 
+    def _read_lowest_price(self, rest: _Rest, message: Message, clean: str) -> None:
+        """ "over 500 rupees" is not something Genie can filter by, so it says so."""
+        if re.search(r"\b(not|no|don't|dont|can't|cannot|won't|never)\b", clean):
+            return  # "not more than 300 rupees" is a highest price
+        amount = r"(?:rs\.? ?\d{1,6}|\d{1,6} ?(?:rs|rupees|bucks))"
+        if match := rest.take(rf"(?:over|above|more than|at least) {amount}"):
+            message.unknown.append(match[0])
+
     def _read_limits(self, rest: _Rest) -> Wish:
         wish = Wish()
         limit = r"in|within|under|below|less than|max|maximum|by|at most|upto|up to"
@@ -209,7 +228,7 @@ class Reader:
 
         limit = (
             r"(?:don't|dont|do not|can't|cannot|won't) [a-z ]{0,20}(?:more than|over|above)"
-            r"|under|below|within|less than|max|maximum|(?<!it )(?<!that )(?<!them )up ?to|at most|not more than|no more than|not over|not above"
+            r"|under|below|within|less than|max|maximum|up ?to|at most|not more than|no more than|not over|not above"
             r"|cheaper than|budget(?: of| is)?"
         )
         rupees = r"(?:rs\.?|inr|rupees|bucks)"
@@ -217,7 +236,7 @@ class Reader:
             rf"(?:{limit}) (?:of )?(?:{rupees} ?)?(\d{{1,6}})(?: ?{rupees})?"
         )
         match = match or rest.take(
-            rf"(\d{{1,6}}) ?{rupees}(?: or less| max| budget)?|{rupees} ?(\d{{1,6}})"
+            rf"(\d{{1,6}}) ?{rupees}(?: or less| max| budget)?|{rupees} ?(\d{{1,6}})(?!\d| is too)"
         )
         if match:
             amount = int(match[1] or match[2])
@@ -226,12 +245,14 @@ class Reader:
             else:
                 wish.max_total = amount
 
-        spicy = r"(?:spicy|spice|teekha|teekhi|tikha|mirchi)"
+        spicy = r"(?:spicy|fiery|spice|teekha|teekhi|tikha|mirchi)"
         if rest.take(rf"(?:less|lower|not as|not so) {spicy}|milder"):
             wish.compare = "less_spicy"
         elif rest.take(rf"more {spicy}|spicier"):
             wish.compare = "more_spicy"
-        elif rest.take(r"cheaper|less expensive"):
+        elif rest.take(
+            r"cheaper|less expensive|too (?:expensive|costly|pricey)|rs \d+ is too much"
+        ):
             wish.compare = "cheaper"
         elif rest.take(
             rf"(?:not|non|no|without|isn't)(?: too| very| that| any| much)?[ -]{spicy}"
@@ -308,7 +329,11 @@ class Reader:
             message.target = dish_in(match[1])
         elif match := rest.take(
             rf"(?:bump|raise|increase|reduce|lower|cut|bring)(?: (?:it|that|this|them))?(?: up| down| back)? to {_N}"
-            rf"|{_N} of (?:those|them|these)"
+            rf"|{_N} of (?:those|them|these){_ENDS}"
+            if not self._dish_words(
+                rest.text
+            )  # "aloo paratha, two of them" is a new order
+            else r"(?!)"
         ) or re.fullmatch(
             rf"(?:just|only) {_N}(?: is enough| is fine| will do)?(?: please)?|{_N} (?:is enough|is fine|will do)",
             clean.strip(" .!"),
@@ -327,14 +352,24 @@ class Reader:
             message.action = "add_more"
             message.qty = _number(match[1]) if match[1] else 1
             message.target = dish_in(match[2] or match[3])
+        elif re.search(r"\binstead\b", rest.text) or (
+            rest.take(
+                r"(?:scrap|forget|drop) (?:that|it)|(?:i'd|i would) rather(?: have)?"
+            )
+            and self._dish_words(rest.text)
+        ):
+            message.action = "swap"
+        elif rest.take(r"(?<!don't )(?<!not )double (?:it|that|this|them|the order)"):
+            message.action = "double"
+        elif match := rest.take(rf"(?:take|knock) {_N} off|{_N} (?:less|fewer){_ENDS}"):
+            message.action = "remove"
+            message.qty = _number(match[1] or match[2])
         elif match := rest.take(
             rf"(?:remove|delete|drop|take out|take off) (?:the |my )?(?:{_N} )?([a-z ]+)"
         ):
             message.action = "remove"
             message.qty = _number(match[1]) if match[1] else None
             message.target = dish_in(match[2])
-        elif re.search(r"\binstead\b", rest.text):
-            message.action = "swap"
         elif re.search(
             r"^(what|which|show|list|any|suggest|recommend|do you|have you|options)\b",
             clean,
@@ -370,7 +405,7 @@ class Reader:
                 if wishes and wishes[-1].qty is None:
                     wishes[-1].qty = qty
                 elif not wishes:
-                    shared.qty = qty
+                    shared.qty = shared.qty or qty  # "for two, one of us ..."
         for wish in wishes:
             wish.qty = wish.qty or shared.qty
         return wishes or [shared]
@@ -401,10 +436,7 @@ class Reader:
         return close[0] if close else None
 
     def _says_what(self, message: Message, clean: str) -> bool:
-        if message.unknown or any(
-            w.model_dump(exclude_defaults=True, exclude={"qty", "compare"})
-            for w in message.wishes
-        ):
+        if message.unknown or any(wish.says_something for wish in message.wishes):
             return True
         # "jain food" says what to look for. "I am vegetarian" only says who is asking.
         food = r"\b(food|lunch|dinner|breakfast|meal|something|anything|thali)\b"

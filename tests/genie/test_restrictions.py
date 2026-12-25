@@ -96,6 +96,10 @@ PHRASES = {
     "peanuts give my son a reaction": {A.PEANUT},
     "she gets a rash from egg": {A.EGG},
     "I carry an epipen for nuts": NUTS,
+    "a curry, but eggs and I are enemies": {A.EGG},
+    "me and dairy are not friends": {A.DAIRY},
+    "peanuts and me, bad idea": {A.PEANUT},
+    "milk is my enemy": {A.DAIRY},
 }
 
 
@@ -224,6 +228,25 @@ def test_sentences_it_was_not_built_for(sentence: str) -> None:
 )
 def test_wanting_a_food_is_not_an_allergy(text: str) -> None:
     assert reader.read(text).allergens == frozenset()
+
+
+@pytest.mark.parametrize(
+    ("text", "cuisine"),
+    [
+        ("I am diabetic, north indian dinner please", "North Indian"),
+        ("a diabetic dessert", "Desserts"),
+        ("I'm coeliac, any desserts?", "Desserts"),
+        ("I'm allergic to gluten, chinese food please", "Chinese"),
+    ],
+)
+def test_a_cuisine_after_an_illness_is_still_wanted(text: str, cuisine: str) -> None:
+    message = reader.read(text)
+    assert message.wishes[0].cuisine == cuisine and message.avoid == []
+
+
+def test_not_having_an_illness() -> None:
+    message = reader.read("I'm not coeliac, get me chole bhature")
+    assert message.allergens == frozenset()
 
 
 def test_every_pair_of_allergens() -> None:
@@ -357,6 +380,7 @@ def test_a_cuisine_can_be_ruled_out(text: str, cuisine: str) -> None:
         "no spicy food",
         "without spice",
         "non-spicy noodles",
+        "noodles, not the fiery kind",
         "I can't eat dairy or spicy food",
     ],
 )
