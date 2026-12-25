@@ -108,15 +108,18 @@ def check_policy(
     restaurant: Restaurant,
     now: datetime,
     *,
-    enforce_hours: bool = False,
+    enforce_hours: bool,
 ) -> list[ReasonCode]:
     """Every reason this dish may not be ordered. An empty list means it is allowed.
 
     `qty` is the cart line's new total, not the amount being added.
     Anything unknown or missing gives CANNOT_VERIFY: when unsure, refuse.
+    `enforce_hours` has no default, so a caller cannot forget the ENFORCE_HOURS setting.
     Budget is not checked here, because a preview may go over it and only placing the order may not.
     """
-    if profile is None or dish is None or restaurant is None:
+    if profile is None or dish is None or restaurant is None or cart is None:
+        return [ReasonCode.CANNOT_VERIFY]
+    if not all(isinstance(line, CartLine) for line in cart):
         return [ReasonCode.CANNOT_VERIFY]
 
     reasons = [
@@ -136,7 +139,7 @@ def check_policy(
 
 
 def _check_diet(profile: DietProfile, dish: Dish) -> ReasonCode | None:
-    if profile.diet not in _ALLOWED_TYPES or dish.veg_type not in list(VegType):
+    if profile.diet not in list(Diet) or dish.veg_type not in list(VegType):
         return ReasonCode.CANNOT_VERIFY
     if dish.veg_type not in _ALLOWED_TYPES[profile.diet]:
         return ReasonCode.DIET_VIOLATION

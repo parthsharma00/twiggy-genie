@@ -47,6 +47,7 @@ def check(
 ) -> list[ReasonCode]:
     profile = profile or make_profile()
     dish = dish or make_dish()
+    kw.setdefault("enforce_hours", False)
     return check_policy(profile, cart, dish, qty, restaurant, now, **kw)
 
 
@@ -155,6 +156,9 @@ def test_a_message_can_add_restrictions_but_never_remove_them(start: Diet, asked
     [
         {"profile": make_profile("vegan")},
         {"profile": make_profile(None)},
+        {"profile": make_profile(["veg"])},
+        {"cart": None},
+        {"cart": [None]},
         {"profile": make_profile(allergens={"sesame"})},
         {"profile": DietProfile("veg", None)},
         {"profile": DietProfile("veg", "dairy")},
@@ -180,7 +184,7 @@ def test_unknown_or_missing_data_is_refused(bad: dict):
 def test_a_missing_object_is_refused(missing: str):
     values = {"profile": make_profile(), "dish": make_dish(), "restaurant": OPEN}
     values[missing] = None
-    reasons = check_policy(cart=[], qty=1, now=NOON, **values)
+    reasons = check_policy(cart=[], qty=1, now=NOON, enforce_hours=False, **values)
     assert reasons == [ReasonCode.CANNOT_VERIFY]
 
 
