@@ -72,6 +72,7 @@ Short notes on choices the contest brief left open. Drafted with Claude from my 
 64. **I keep the first result of requests that Genie had not seen.** The sample intents score 100%, but I built Genie with them. Fresh requests show how it does with new words, and only their first run is honest.
 65. **Six sample intents are scored as "says no and offers something else"**, because what they ask for does not exist in that city. The report also shows the score without this.
 66. **Random call sequences test the MCP tools**, with Python's own `random`. The plan names Hypothesis, which I have not approved as a dependency yet, so M6-03 and M6-04 stay open.
+67. **Hypothesis is now a test-only dependency**, and covers M6-03 and M6-04. It makes up call sequences, also with a profile edit between the preview and the order, and shortens a failing one. The examples are the same on every run, so the suite cannot fail by chance; the price is that it does not try new ones. The random test of 66 stays, for its long sequences and the budget.
 
 ## Known weakness, and what I would do next
 Over MCP, every "yes" arrives as a tool call made by a model, so the server cannot verify that a human meant it. The server enforces

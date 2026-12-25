@@ -80,3 +80,6 @@ Teach-back questions from each milestone. I answer them in my own words before t
     - Answer:
 22. **The failure I can explain** (`evals/NOTES.md`, case 115): why did Genie offer egg to somebody who gets a rash from it, although the policy worked?
     - Answer:
+23. **Made-up call sequences** (`tests/mcp/test_properties.py`): the test edits the profile between the preview and the order. Which bug would that find?
+    Why does the test count its orders at the end?
+    - Answer:

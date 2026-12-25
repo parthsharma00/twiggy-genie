@@ -1,9 +1,9 @@
 # Progress
 
-**Now:** M6 written: evals, README, ARCHITECTURE.md. Open in M5 and M6: my own checks and answers, all in TODO.md.
+**Now:** M6 written and checked live. Open in M3, M5 and M6: only my own checks and answers, in order in TODO.md.
 **Live:** https://twiggy-genie-omsu.onrender.com (Render and Neon, Singapore). A push does not deploy it: use Manual Deploy, "Deploy latest commit",
 in the Render dashboard, and check the commit shown as Live before testing.
-**Next:** Manual Deploy of the M6 fixes and the live checks, then my own list in TODO.md. **Gemini is not yet tested on the live site.** Its first key check failed with HTTP 400.
+**Next:** TODO.md from top to bottom, then the freeze. **Gemini is not yet tested on the live site.** Its first key check failed with HTTP 400.
 **Open:** everything in TODO.md, including the questions in WALKTHROUGH_QUESTIONS.md.
 
 ## Machine
@@ -88,5 +88,12 @@ Run: `.venv/Scripts/python -m evals.run --trials 3` (add `--model` with `OLLAMA_
 - Results now, with 3 trials each: the 40 sample intents 100% with the rules and with `qwen3:8b`; 88% if impossible intents are scored as written.
 - Results of 55 requests in fresh words, the first time: 67% and 56% with the rules, 70% and 64% with the model. This is the honest number.
 - `tests/mcp/test_random_shopping.py` calls the MCP tools in random order and checks that no rule breaks.
+- `tests/mcp/test_properties.py` (Hypothesis) makes up 150 shoppers and call sequences for each of two rules: no order breaks a diet or an allergy, and
+  totals match while one confirmation makes one order. `play` runs a sequence and writes down what happened; the tests judge it with the raw JSON.
+- Each test also counts its orders, because a sequence without an order proves nothing. The first version made too few, and failed for that reason.
+- Can they fail? In copies of the app I removed six protections, one at a time: the policy check when placing, the allergen, Jain and closed-restaurant
+  rules, the right total, and one order per confirmation. The right test failed each time.
+- Live results on `4a5c293`, without a model: all 41 checks pass, with the allergen, budget, Rs 2,000 and 8 injected-text traps. The restart check
+  passes too: a user saved on `b2ea40a` kept token, order, cart and chat, and their yes placed the waiting order.
 - A clean clone installs, starts and passes with the README steps.
-- Still open: Hypothesis (needs my yes), gitleaks, my part of AI_USAGE.md, and the live checks of this version after a Manual Deploy.
+- Still open: gitleaks and my part of AI_USAGE.md.

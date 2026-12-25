@@ -8,7 +8,8 @@ Order food by chat, by API, or from your own AI assistant. One service with thre
 
 **Live:** https://twiggy-genie-omsu.onrender.com
 
-The free server sleeps when nobody uses it. The first request can then take about 30 seconds.
+The free server sleeps when nobody uses it. The first request after that takes about 28 seconds, so please wait for it. See also
+[Weak spots](#weak-spots).
 
 Built by one student for AccioJob's India AI Open, Round 2. More: [ARCHITECTURE.md](ARCHITECTURE.md),
 [DECISIONS.md](DECISIONS.md), [AI_USAGE.md](AI_USAGE.md), [docs/DEPLOY.md](docs/DEPLOY.md).
@@ -63,8 +64,8 @@ Cursor, in `.cursor/mcp.json`:
 ```
 MCP Inspector: run `npx @modelcontextprotocol/inspector@2.20.0`, choose *Streamable HTTP*, and add the `Authorization` header.
 
-The automated tests use the official Python client, with both protocol versions. MCP Inspector was tried by hand. The settings for Claude Code and
-Cursor are not tested.
+The automated tests use the official Python client, with both protocol versions. MCP Inspector could connect, list the tools and add a dish; a full
+order has not been placed with it yet. The settings for Claude Code and Cursor are not tested.
 
 The tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
 
@@ -106,6 +107,16 @@ uv run python -m evals.run --trials 3      # the evals, without a model
 | Gemini as the hosted model | **Not yet tested on the live site.** Genie answers there with its rules |
 
 [FEATURES.json](FEATURES.json) has the detailed list.
+
+## Weak spots
+- **An allergy in unusual words can still be missed in the chat.** Known phrases are read by code, and a warning word that is not understood makes
+  Genie avoid every allergen named in the message. Someone will still find a sentence that gets past both. Allergies saved in the profile do not depend
+  on wording: they are checked for every dish and again for every order.
+- **Requests in fresh words often failed the first time**: 56% to 70% worked. The 100% below is for sentences I had seen.
+- **Gemini is not yet tested on the live site.** The site answers with its rules now. The model results below are from `qwen3:8b` on my own computer.
+- **Cold start:** after 15 idle minutes, the first request took 23 and 28 seconds in two tests. Later ones are fast.
+- **Over MCP, the server cannot know that a person said yes.** It sees only that the client called `place_order` with a valid confirmation. In the chat,
+  Genie waits for the person's own yes.
 
 ## Eval results
 <!-- evals:start -->

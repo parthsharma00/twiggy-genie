@@ -339,13 +339,13 @@
     "id": "M6-03",
     "milestone": "M6",
     "test": "Hypothesis: no call sequence places an order that breaks diet or allergens",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M6-04",
     "milestone": "M6",
     "test": "Hypothesis: cart totals always match their lines; one confirmation never makes two orders",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M6-05",

@@ -23,6 +23,7 @@ An honest record: where AI helped, where I checked it, and where I did not use i
 | 2026-12-25 | Claude Code reviewer subagent | Checked the M5 diff: nothing wrong in the app, but 7 checks that could pass without proving anything. All fixed, and that uncovered a real bug in the model's menu tool |
 | 2026-12-25 | Claude Code (Opus 5.6) | M6: wrote the evals, the 55 fresh requests, the random-call tests, README and ARCHITECTURE.md. I asked it to go on without a plan review, because I was busy |
 | 2026-12-25 | Claude Code reviewer subagent | Checked M6: some eval cases passed although part of the request was missed, a tuned score would have been labelled "unseen", and new phrase rules had side effects. All fixed, and the evals were run again |
+| 2026-12-25 | Claude Code (Opus 5.6) | Wrote the Hypothesis tests, after I approved the dependency. I deployed `4a5c293` myself |
 
 ## Where I checked it
 
@@ -45,6 +46,8 @@ An honest record: where AI helped, where I checked it, and where I did not use i
 | 2026-12-25 | The live site with M4, with `scripts/check_live.py` run by Claude Code | All 40 checks pass, without a model key; cold start 27.7 s |
 | 2026-12-25 | The live site at `b2ea40a` and a restart, with `scripts/check_live.py` run by Claude Code | All 41 checks and the restart check pass, without a model. Gemini is not yet tested there |
 | 2026-12-25 | Whether the random-call tests can fail: Claude Code removed the allergen rule, the Rs 2,000 rule and the changed-cart check in a copy | Each time, 4 or 5 of the 8 sequences failed |
+| 2026-12-25 | Whether the Hypothesis tests can fail: Claude Code removed six protections in copies of the app, one at a time | The right test failed each time |
+| 2026-12-25 | The live site at `4a5c293` and a restart, with `scripts/check_live.py` run by Claude Code | All 41 checks and the restart check pass, without a model |
 
 ## Where I did not use AI
 
