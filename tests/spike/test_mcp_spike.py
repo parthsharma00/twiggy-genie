@@ -171,7 +171,7 @@ def test_no_oauth_metadata_is_advertised(base_url: str, document: str, suffix: s
 
 def test_rest_and_mcp_share_one_app(base_url: str):
     rest = httpx2.get(f"{base_url}/healthz")
-    assert (rest.status_code, rest.json()) == (200, {"status": "ok"})
+    assert (rest.status_code, rest.json()["status"]) == (200, "ok")
     mcp = post_initialize(base_url, Authorization=f"Bearer {TOKEN_A}")
     assert mcp.status_code == 200
 

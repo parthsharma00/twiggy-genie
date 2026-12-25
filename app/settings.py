@@ -16,6 +16,7 @@ class Settings:
     enforce_hours: bool = False
     time_scale: float = 1.0  # 60 makes one real second count as an order minute
     providers: tuple[Provider, ...] = ()  # tried in this order; none means rules only
+    commit: str | None = None  # set by Render; shown so that an old deploy is noticed
     trace_file: Path | None = None  # holds chat messages, so it is off by default
 
     @classmethod
@@ -27,6 +28,7 @@ class Settings:
             enforce_hours=_read_switch("ENFORCE_HOURS", cls.enforce_hours),
             time_scale=_read_scale("TIME_SCALE", cls.time_scale),
             providers=_read_providers(),
+            commit=_text("RENDER_GIT_COMMIT") or None,
             trace_file=Path(_text("TRACE_FILE")) if _text("TRACE_FILE") else None,
         )
 

@@ -57,8 +57,13 @@ def create_app(settings: Settings, clock: Callable[[], datetime] = utc_now) -> F
     app = FastAPI(title="Twiggy Genie", lifespan=lifespan)
 
     @app.get("/healthz")
-    def healthz() -> dict[str, str]:
-        return {"status": "ok"}
+    def healthz() -> dict[str, str | list[str] | None]:
+        """No database here: a keep-awake ping would wake it every time."""
+        return {
+            "status": "ok",
+            "commit": settings.commit[:7] if settings.commit else None,
+            "models": [provider.name for provider in settings.providers],
+        }
 
     login = make_login(sessions)
     add_api(app, catalog, *login)

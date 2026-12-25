@@ -198,6 +198,6 @@ def test_the_page(api: TestClient) -> None:
 
 
 def test_the_other_parts_still_answer(api: TestClient) -> None:
-    assert api.get("/healthz").json() == {"status": "ok"}
+    assert api.get("/healthz").json()["status"] == "ok"
     assert api.get("/static/../main.py").status_code == 404
     assert api.post("/mcp", json={}).status_code in (401, 421)
