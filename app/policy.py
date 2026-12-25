@@ -63,7 +63,7 @@ _SYNONYMS = {
     Allergen.EGG: "eggs anda ande",
     Allergen.SHELLFISH: "prawn prawns shrimp shrimps jhinga crab lobster",
 }
-_ALLERGEN_WORDS = {
+ALLERGEN_WORDS = {
     **{allergen.replace("_", " "): {allergen} for allergen in Allergen},
     **{word: {a} for a, words in _SYNONYMS.items() for word in words.split()},
     "tree nuts": {Allergen.TREE_NUT},
@@ -78,10 +78,10 @@ def parse_allergens(words: Iterable[str]) -> frozenset[Allergen]:
     found: set[Allergen] = set()
     for word in words:
         key = " ".join(word.lower().replace("_", " ").replace("-", " ").split())
-        if key not in _ALLERGEN_WORDS:
+        if key not in ALLERGEN_WORDS:
             valid = ", ".join(Allergen)
             raise ValueError(f"unknown allergen {word!r}. Use any of: {valid}")
-        found |= _ALLERGEN_WORDS[key]
+        found |= ALLERGEN_WORDS[key]
     return frozenset(found)
 
 

@@ -1,8 +1,8 @@
 """The chat over HTTP. An answer is a stream of server-sent events."""
 
-import queue
+import asyncio
 import threading
-from collections.abc import Iterable
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -50,25 +50,27 @@ def add_chat_api(app: FastAPI, genie: Genie, DbSession: Any, CurrentUser: Any) -
         return genie.start(user_id), body
 
     @app.post("/api/chat", response_class=EventSourceResponse)
-    def chat(
+    async def chat(
         started: Annotated[tuple[Turn, ChatMessage], Depends(start_turn)],
-    ) -> Iterable[ServerSentEvent]:
+    ) -> AsyncIterator[ServerSentEvent]:
         """Answer one message. FastAPI adds a heartbeat whenever nothing is sent for a while."""
         turn, message = started
-        events: queue.SimpleQueue = queue.SimpleQueue()
+        events: asyncio.Queue = asyncio.Queue()
+        loop = asyncio.get_running_loop()
+
+        def put(event: tuple[str, dict] | None) -> None:
+            loop.call_soon_threadsafe(events.put_nowait, event)
 
         def answer() -> None:
             try:
-                turn.run(
-                    message.text, message.reply_to, lambda *event: events.put(event)
-                )
+                turn.run(message.text, message.reply_to, lambda *event: put(event))
             finally:
-                events.put(None)
+                put(None)
 
         # In its own thread, so that the message is finished and saved even if the browser leaves.
         threading.Thread(target=answer).start()
         number = 0
-        while (event := events.get()) is not None:
+        while (event := await events.get()) is not None:
             number += 1
             name, data = event
             yield ServerSentEvent(event=name, data=data, id=f"{turn.id}-{number}")

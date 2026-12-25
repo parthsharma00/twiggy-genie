@@ -132,7 +132,7 @@ function draw() {
   drawTicket();
   drawAnswers();
   $("say").querySelector("button").disabled = busy;
-  $("new-chat").disabled = busy;
+  $("new-chat").disabled = $("sign-out").disabled = busy;
 }
 
 function addStep(name, data) {
@@ -180,7 +180,7 @@ async function send(text, replyTo) {
   let finished = false;
   let started = false;
   try {
-    const response = await api("POST", "/api/chat", { text, reply_to: replyTo || null });
+    const response = await api("POST", "/api/chat", { text, reply_to: replyTo || "none" });
     for await (const { name, data } of readEvents(response)) {
       if (name === "token") {
         if (!started) answer.textContent = "";

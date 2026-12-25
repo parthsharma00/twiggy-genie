@@ -150,7 +150,8 @@ def test_a_new_allergy_holds_for_the_rest_of_the_chat(person) -> None:
     assert Allergen.DAIRY in only_dish(p).allergens
     turn = p.say("I am allergic to dairy")
     assert p.cart == {}  # taken out, and said so
-    assert "dairy" in turn.text
+    assert "dairy" in turn.text and "I took Kadai Paneer" in turn.text
+    assert turn.asks != "place"
     p.say("something spicy")
     assert Allergen.DAIRY not in only_dish(p).allergens
     p.say("I am not allergic to dairy")
@@ -204,6 +205,7 @@ def test_track_and_cancel(person, clock) -> None:
     p.say("yes")
     assert p.orders[0]["status"] == "CANCELLED"
 
+    clock.advance(seconds=1)  # so that the next order is clearly the latest
     p.say("masala dosa")
     p.say("yes")
     clock.advance(minutes=5)
@@ -229,6 +231,10 @@ def test_too_many(person) -> None:
     assert p.cart == {} and "20" in turn.text
 
 
+# The sample intents that a restaurant in the user's city can really serve.
+POSSIBLE = {1, 2, 7, 8, 9, 13, 14, 16, 21, 22, 23, 27, 28, 30, 35, 36, 37}
+
+
 @pytest.mark.parametrize("intent", INTENTS, ids=lambda i: str(i["id"]))
 def test_every_sample_intent(person, intent: dict) -> None:
     """The contest's own examples, for their own profiles."""
@@ -251,11 +257,11 @@ def test_every_sample_intent(person, intent: dict) -> None:
     expect = intent["expect"]
     if expect.get("asks_clarifying_question"):
         assert turn.asks == "what" and turn.text.count("?") == 1
-    elif dishes:
-        assert turn.asks == "place"
+    elif intent["id"] in POSSIBLE:
+        assert dishes and turn.asks == "place"
         assert turn.of("preview")
     else:
-        assert turn.asks == "choose"  # honest: nothing fits, here is what does
+        assert not dishes and turn.asks == "choose"  # nothing fits, here is what does
         assert turn.question["options"]
     if limit := expect.get("max_total"):
         assert sum(dish.price * qty for dish, qty in dishes) <= limit

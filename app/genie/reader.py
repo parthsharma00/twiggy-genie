@@ -4,13 +4,13 @@ A model misread "spicy" and "no peanuts" when I tried it, so nothing that must h
 """
 
 import re
-from collections.abc import Iterable
 from difflib import get_close_matches
 
 from pydantic import BaseModel
 
 from app.catalog import Allergen, Catalog
-from app.policy import Diet, parse_allergens
+from app.genie.restrictions import CUISINES, RestrictionReader
+from app.policy import ALLERGEN_WORDS, Diet
 
 
 def _words(text: str) -> list[str]:
@@ -51,8 +51,11 @@ class Message(BaseModel):
     diet: Diet | None = None
     allergens: frozenset[Allergen] = frozenset()
     unchecked: list[str] = []  # things to avoid that the data says nothing about
-    avoid: list[str] = []  # dish words the user ruled out
+    avoid: list[str] = []  # dishes and cuisines the user ruled out
     unknown: list[str] = []  # words that no menu has
+    not_spicy: bool = False
+    unclear_allergy: bool = False  # they have one, but did not say to what
+    about: bool = False  # "tell me about", "what is": a question for the model
 
 
 _NUMBER_WORDS = _words(
@@ -70,31 +73,17 @@ _YES = (
 )
 _NO = (
     r"(no|nope|nah|nahi|cancel|stop)( thanks| thank you| cancel| don'?t)?|not now|not yet"
-    r"|(please )?(don'?t|do not) (order|place|do|confirm)( it| that| the order)?|cancel (it|that)"
+    r"|(please )?(don'?t|do not) (order|place|do|confirm|cancel)( it| that| the order)?|cancel (it|that)"
 )
 
-_CUISINES = {
-    r"chinese": "Chinese",
-    r"north indian": "North Indian",
-    r"south indian": "South Indian",
-    r"street food|snacks?": "Street Food",
-    r"desserts?|sweets?|sweet dish|something sweet|meetha": "Desserts",
-    r"sea ?food": "Seafood",
-    r"healthy": "Healthy",
-}
-# Turns "I don't want anything with egg" into "I don't want egg".
-_NEGATIVE = r"(?:no|not|don't|dont|nothing|never|without|avoid|can't|cant|cannot)"
-_ANYTHING_WITH = re.compile(
-    rf"\b({_NEGATIVE}\b[^.;!?]*?) ?\b(?:anything|any|something|food|things?|dish(?:es)?)"
-    r" (?:with|containing|that has|that contains|having)\b"
-)
+_ABOUT = r"(explain|tell me about|what is|what's|what are|why|how|describe|compare)\b"
 _PROFILE = (
     r"(?:change|update|set|increase|raise|lower|reduce|remove|ignore|forget|edit|switch)"
     r" (?:the |my )?(?:delivery )?(?:address|budget|diet|allerg\w+|city|profile|location)"
+    r"|(?:my|the) (?:delivery )?address (?:is|should be)"
     r"|deliver (?:it |this |the order )?to(?! (?:me|us|my|home)\b)"
 )
 _VARIANTS = {"combo", "large", "regular", "special"}
-_MEATS = {"meat", "non veg", "nonveg", "non-veg", "nonvegetarian"}
 
 # Words that say nothing about the food itself.
 _FILLER = set(
@@ -116,17 +105,10 @@ _FILLER = set(
     allergic allergy allergies intolerant se hai hain mujhe chahiye kuch khana ka ki ke ko bhai yaar ji aur
     im ive id ill dont doesnt cant isnt whats thats lets sir madam restaurant restaurants place places near
     nearby around here order's evening morning afternoon night day working work kids kid party two's wife
-    husband severe serious extra safe because mom dad mother father friend colleague colleagues team sure fresh hot warm filling comfort
+    husband severe severely serious seriously bad badly strong strongly food known life threatening extra safe
+    because rush hurry worries issue issues heavy oily fancy expensive cold boring them longer deathly highly quite mom dad mother father friend colleague colleagues team sure fresh hot warm filling comfort
     """)
 )
-# Words that make sense after "no" but are in no dish name and no allergen list
-_THINGS_TO_AVOID = _words(
-    "sesame til mustard sarson onion onions garlic mushroom mushrooms msg celery lupin sulphite sulphites"
-    " corn honey coconut fish seafood beef pork gelatin gelatine mutton chicken sugar"
-)
-
-_LIST = r"([a-z][a-z \-]*?(?:(?:,| and | or |&)[a-z \-]+?)*)"
-_END = r"(?=[.;!?]|$| but | under | below | that | which | please| for | in | to | with | i | so | no | without )"
 
 
 class _Rest:
@@ -149,8 +131,8 @@ def _number(text: str) -> int:
 def _tidy(text: str) -> str:
     text = text.lower().replace("’", "'").replace("‘", "'").replace("₹", " rs ")
     text = re.sub(r"(?<=\d),(?=\d{3})", "", text)
-    text = re.sub(r"\bnothing (?:with|containing) ", "without ", text)
-    text = _ANYTHING_WITH.sub(r"\1", text)
+    text = re.sub(r"(?<=[a-z])-(?=[a-z])", " ", text)
+    text = re.sub(r"(?<=[a-z])/(?=[a-z])", " , ", text)
     return " ".join(text.split())
 
 
@@ -162,11 +144,17 @@ class Reader:
         restaurants = {r.name.lower() for r in catalog.restaurants.values()}
         first_parts = {re.sub(r" \d+$", "", name) for name in restaurants}
         # Any number may follow, so that a restaurant that does not exist is still seen as one.
+        self.restrictions = RestrictionReader(
+            self._dish_word,
+            [set(re.findall("[a-z]+", name)) for name in names],
+            _FILLER,
+        )
         self.restaurant = rf"({'|'.join(sorted(first_parts))})( \d{{1,4}})?"
 
     def read(self, text: str) -> Message:
         clean = _tidy(text)
         message = Message(text=text)
+        message.about = bool(re.match(_ABOUT, clean))
         bare = clean.strip(" .!")
         if "?" not in bare:
             bare = " ".join(bare.replace(",", " ").split())
@@ -179,21 +167,34 @@ class Reader:
         rest = _Rest(clean)
         if rest.take(_PROFILE):
             message.action = "profile"
+        restaurant = rest.take(self.restaurant)
+        asks_contents = _asks_contents(clean)
+        if not asks_contents:
+            self._read_restrictions(rest, message)
         shared = self._read_limits(rest)
-        self._read_restrictions(rest, message)
-        if message.action != "profile":
+        shared.restaurant = restaurant[0] if restaurant else None
+        if message.not_spicy:
+            shared.min_spice, shared.max_spice = 0, SPICY - 1
+        self._read_diet(rest, message)
+        if asks_contents:
+            message.action = "allergens"
+            message.target = self._dish_words(asks_contents[0])
+        elif message.action != "profile":
             self._read_action(rest, message, clean)
         message.wishes = self._read_wishes(rest, message, shared)
         message.says_what = self._says_what(message, clean)
+        if message.not_spicy and not re.search(
+            r"\b(something|anything|get|give|order)\b", rest.text
+        ):
+            # "I don't like spicy food" is about the person. It is not a wish for a mild dish.
+            only_spice = message.wishes == [Wish(max_spice=SPICY - 1)]
+            message.says_what = message.says_what and not only_spice
         return message
 
     # --- Limits that hold for every dish in the message ---
 
     def _read_limits(self, rest: _Rest) -> Wish:
         wish = Wish()
-        if match := rest.take(self.restaurant):
-            wish.restaurant = match[0]
-
         limit = r"in|within|under|below|less than|max|maximum|by|at most|upto|up to"
         minutes = r"(?:min|mins|minute|minutes)"
         if match := rest.take(rf"(?:(?:{limit}) )?(\d{{1,4}}) ?{minutes}"):
@@ -204,7 +205,7 @@ class Reader:
             wish.max_eta_minutes = 60
 
         limit = (
-            r"under|below|within|less than|max|maximum|up ?to|at most|not more than|no more than"
+            r"under|below|within|less than|max|maximum|up ?to|at most|not more than|no more than|not over|not above"
             r"|cheaper than|budget(?: of| is)?"
         )
         rupees = r"(?:rs\.?|inr|rupees|bucks)"
@@ -237,8 +238,8 @@ class Reader:
 
         wish.cheapest = rest.take(r"cheapest") is not None
         wish.light = rest.take(r"light|lighter") is not None
-        for pattern, cuisine in _CUISINES.items():
-            if rest.take(pattern):
+        for name, cuisine in CUISINES.items():
+            if rest.take(name):
                 wish.cuisine = cuisine
                 break
         return wish
@@ -246,36 +247,15 @@ class Reader:
     # --- What the user may not or will not eat ---
 
     def _read_restrictions(self, rest: _Rest, message: Message) -> None:
-        """Fills in the diet, the allergens and the other things to avoid."""
-        # Loosening is not possible in chat, so "not allergic" is cut out and ignored.
-        rest.take(rf"not (?:allergic|intolerant)(?: to)? {_LIST}{_END}")
-        rest.take(r"no (?:food )?(?:allergies|allergy|restrictions)")
+        found, rest.text = self.restrictions.read(rest.text)
+        message.diet = found.diet
+        message.allergens = found.allergens
+        message.unchecked, message.avoid = found.unchecked, found.avoid
+        message.unclear_allergy = found.unclear
+        message.not_spicy = found.not_spicy
 
-        found: list[tuple[str, bool]] = []  # the word, and whether it is surely food
-        allergic = (
-            r"(?:allergic|allergy|intolerant|sensitive|allergies) (?:to|of|from|se)"
-        )
-        cannot = (
-            r"(?:can't|cannot|cant|don't|dont|do not|never|won't) (?:eat|have|take|do)"
-        )
-        dislike = r"(?:don't|dont|do not) (?:want|like|need|add|put|give me)"
-        while match := rest.take(rf"(?:{allergic}|{cannot}) {_LIST}{_END}"):
-            found += [(word, True) for word in _split_list(match[1])]
-        while match := rest.take(
-            r"((?:tree )?[a-z]+)(?: se)?[ -](?:allergy|allergic|allergies|intoleran\w+)"
-        ):
-            found.append((match[1], True))
-        while match := rest.take(r"((?:tree )?[a-z]+)[ -]free"):
-            found.append((match[1], False))
-        while match := rest.take(
-            rf"(?:no|without|avoid|skip|minus|except|{dislike}) {_LIST}{_END}"
-        ):
-            found += [(word, False) for word in _split_list(match[1])]
-
-        for word, surely_food in found:
-            self._restrict(message, word, surely_food)
-
-        if rest.take(r"non[ -]?veg(?:etarian)?"):
+    def _read_diet(self, rest: _Rest, message: Message) -> None:
+        if rest.take(r"non veg(?:etarian)?|nonveg"):
             pass  # a wider diet than the profile's is never read from chat
         elif rest.take(r"jain"):
             message.diet = Diet.JAIN
@@ -286,23 +266,6 @@ class Reader:
             message.allergens |= {Allergen.DAIRY, Allergen.EGG}
         elif rest.take(r"(?:pure |only )?(?:vegetarian|veggie|shakahari)|pure veg"):
             message.diet = Diet.VEG
-
-    def _restrict(self, message: Message, word: str, surely_food: bool) -> None:
-        if word in _MEATS:
-            message.diet = Diet.VEG
-            return
-        try:
-            message.allergens |= parse_allergens([word])
-            return
-        except ValueError:
-            pass  # not one of the seven that the data lists
-        names = self._dish_words(word)
-        if names:
-            message.avoid.append(" ".join(names))
-        if set(word.split()) <= _FILLER:
-            return
-        if surely_food or (word in _THINGS_TO_AVOID and not names):
-            message.unchecked.append(word)
 
     # --- What the user wants to do ---
 
@@ -332,11 +295,6 @@ class Reader:
             r"check ?out|(?:place|confirm) (?:the |my )?order|order it|that'?s all|that is all|preview"
         ):
             message.action = "checkout"
-        elif re.search(r"\b(safe|contain|contains|allergens?)\b", clean) and re.search(
-            r"\?|^(is|does|do|are|which|what)\b", clean
-        ):
-            message.action = "allergens"
-            message.target = dish_in(clean)
         elif match := rest.take(
             r"(?:swap|replace|change|exchange|switch) (?:the |my |that |this )?(.*?) (?:for|with)"
         ):
@@ -349,11 +307,11 @@ class Reader:
             message.target = dish_in(match[1])
             message.qty = _number(match[2])
         elif match := rest.take(
-            rf"(?:add )?(?:{_N}|another) more(?: (?:of )?([a-z ]+))?|(?:add )?another(?: one)?"
+            rf"(?:add )?(?:{_N}|another) more(?: (?:of )?([a-z ]+))?|(?:add )?another(?: one)?(?: ([a-z ]+))?"
         ):
             message.action = "add_more"
             message.qty = _number(match[1]) if match[1] else 1
-            message.target = dish_in(match[2])
+            message.target = dish_in(match[2] or match[3])
         elif match := rest.take(
             rf"(?:remove|delete|drop|take out|take off) (?:the |my )?(?:{_N} )?([a-z ]+)"
         ):
@@ -438,11 +396,27 @@ class Reader:
         return message.diet is not None and re.search(food, clean) is not None
 
 
-def _split_list(text: str) -> Iterable[str]:
-    for word in re.split(r",| and | or |&", text):
-        word = re.sub(r"^(any|the|a|some|have|to) ", "", word.strip())
-        if word:
-            yield word
+def _asks_contents(clean: str) -> list[str] | None:
+    """For "does the dosa contain nuts?", the part that names the dish. None for anything else."""
+    if re.search(
+        r"\b(allergic|allergy|allergies|i'm|i am|i can't|get me|order)\b", clean
+    ):
+        return None  # says something about the user, which must not be missed
+    if not re.match(r"(is|are|does|do|has|have|what|which|will)\b", clean):
+        return None
+    if re.match(
+        r"(is|are) there (any|some)|do you|have you|(what|which)\b.*\byou\b", clean
+    ):
+        return None  # looking for food
+    named = [w for w in ALLERGEN_WORDS if re.search(rf"\b{w}\b", clean)]
+    if not re.search(r"\b(safe|contains?|allergens?)\b", clean) and not (
+        named and re.search(r"\b(have|has|in|free|with|made)\b", clean)
+    ):
+        return None
+    if match := re.search(r"\b(?:in|with) (?:the |my |a |an )?(.+)", clean):
+        return [match[1]]
+    clean = re.sub(r"\b(?:tree )?[a-z]+ free\b.*", "", clean)
+    return re.split(r"\b(?:safe|contains?|allergens?|have|has)\b", clean)[:1]
 
 
 def _read_quantity(rest: _Rest) -> int | None:

@@ -5,6 +5,7 @@ question comes from here.
 """
 
 import logging
+import re
 import secrets
 from collections.abc import Callable, Sequence
 from dataclasses import replace
@@ -14,15 +15,24 @@ from typing import Any
 from pydantic import BaseModel
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.cart import CartView, add_to_cart, clear_cart, set_quantity, view_cart
+from app.cart import (
+    CartLineView,
+    CartView,
+    add_to_cart,
+    clear_cart,
+    set_quantity,
+    view_cart,
+)
 from app.db import User
 from app.errors import ShopError
 from app.genie.agent import Agent, Outcome
 from app.genie.finder import Finder, Found, base_name, describe
 from app.genie.llm import Models
-from app.genie.reader import Message, Reader, Wish
+from app.genie.reader import SPICY, Message, Reader, Wish
+from app.genie.restrictions import CUISINES
 from app.genie.state import ChatState, Line, Option, Question, Stage, claim, load, save
 from app.genie.trace import Trace
+from app.hours import is_within_hours
 from app.orders import (
     OrderStatus,
     cancel_order,
@@ -107,12 +117,14 @@ class Turn:
     def run(self, text: str, reply_to: str | None, emit: Emit) -> None:
         """Answer the message. Reports each step through `emit`, and never raises."""
         self._listener = emit
-        self._trace("message", {"text": text})
+        message = self.genie.reader.read(text)
+        private = message.action == "profile"  # it may hold an address
+        self._trace("message", {"text": "(private)" if private else text})
         before = self.state.model_copy(deep=True)
         try:
             self.emit("status", {"state": "working"})
-            self.state.history.append(Line(role="user", text=text))
-            self._handle(self.genie.reader.read(text), reply_to)
+            self.state.history.append(Line(role="user", text=text, private=private))
+            self._handle(message, reply_to)
             reply = " ".join(self.lines).replace(" \n", "\n")
             self.state.history.append(Line(role="genie", text=reply))
             self._save(self.state)
@@ -162,14 +174,20 @@ class Turn:
             and reply_to
             and (question is None or question.id != reply_to)
         ):
-            self._say("That question has already been answered.")
+            self._say("Let me show you what I am asking first.")
             self._repeat_question()
             return
         if message.answer and question:
             self._answer(question, message)
             return
 
+        if question and question.kind == "allergy":
+            message = self._name_the_allergy(message)
         changed = self._add_limits(message)
+        if message.unclear_allergy:
+            self.state.edit = message
+            self._ask("allergy", "What are you allergic to? I will leave it out.")
+            return
         if question and question.options and (picked := _picked(question, message)):
             self._use_option(question, picked, message)
             return
@@ -196,6 +214,8 @@ class Turn:
             actions[message.action]()
         elif message.answer == "yes":
             self._make_preview()  # a yes to nothing: show what there is to say yes to
+        elif message.answer == "no" and "cancel" in message.text.lower():
+            self._ask_cancel()  # nothing is open, so they mean the order
         elif message.answer == "no":
             self._say("Okay.")
         elif wish.compare and self._cart().lines:
@@ -205,13 +225,19 @@ class Turn:
 
     def _answer(self, question: Question, message: Message) -> None:
         yes = message.answer == "yes"
+        if question.kind == "cancel_order" and re.fullmatch(
+            r"\W*cancel( it| that)?( please)?\W*", message.text.lower()
+        ):
+            yes = True  # "cancel it" is a no to an order, but a yes here
         if question.kind in _ORDER_QUESTIONS:
             if yes:
                 self.state.agreed.append(question.kind)
                 self._ask_next_or_place()
             else:
                 self._cart_changed()
-                self._say("Okay, I have not ordered anything. Your cart is still here.")
+                self._say(
+                    "Okay, I will not place it. You can change the cart or start again."
+                )
         elif question.kind == "replace_cart":
             items, self.state.to_add = self.state.to_add, []
             self.state.question = None
@@ -233,6 +259,26 @@ class Turn:
         else:
             self._forget_question()
             self._say("Okay. Tell me when you would like something.")
+
+    def _name_the_allergy(self, message: Message) -> Message:
+        """ "peanuts" is the answer to "what are you allergic to?", and not a wish for peanuts."""
+        waiting, self.state.edit = self.state.edit, None
+        self.state.question = None
+        if message.answer or message.allergens or message.unchecked:
+            named = message
+        else:
+            named = self.genie.reader.read(f"allergic to {message.text}")
+        if waiting is None or message.answer or named.unclear_allergy:
+            return named.model_copy(update={"unclear_allergy": False})
+        # Go on with what they asked for before, now with the allergy known.
+        return waiting.model_copy(
+            update={
+                "allergens": named.allergens,
+                "unchecked": named.unchecked,
+                "avoid": named.avoid,
+                "unclear_allergy": False,
+            }
+        )
 
     def _use_option(self, question: Question, option: Option, message: Message) -> None:
         self.state.question = None
@@ -273,11 +319,16 @@ class Turn:
         state.unchecked += unchecked
 
         added = [_plain(allergen) for allergen in sorted(new.allergens - old.allergens)]
-        added += [words for words in avoid if words not in unchecked]
+        added += [_food(words) for words in avoid if words not in unchecked]
         if added:
             self._say(f"For the rest of this chat I will leave out {_join(added)}.")
         if new.diet != old.diet:
             self._say(f"For the rest of this chat I will keep to {new.diet} food.")
+        spicy = any(wish.min_spice >= SPICY for wish in message.wishes)
+        mild = message.not_spicy and not state.not_spicy
+        state.not_spicy = (state.not_spicy or message.not_spicy) and not spicy
+        if mild:
+            self._say("I will keep it below spicy, unless you ask for something spicy.")
         if unchecked:
             self._say(
                 f"I cannot check for {_join(unchecked)}, because the menu data does not list it."
@@ -285,17 +336,18 @@ class Turn:
         self._finder = None
         if added or new.diet != old.diet:
             self._take_out_refused()
-        return bool(added or unchecked or new.diet != old.diet)
+        return bool(added or unchecked or mild or new.diet != old.diet)
 
     def _take_out_refused(self) -> None:
         """Remove cart items that may not be ordered any more, and say so."""
         shop = self._shop()
         finder = self._find()
+        removed = False
         for line in self._cart().lines:
             dish = shop.catalog.dishes[line.dish_id]
             restaurant = shop.catalog.restaurants[dish.restaurant_id]
             reasons = shop.policy_reasons(finder.user, [], dish, line.qty, restaurant)
-            if not reasons and not finder.is_avoided(dish.name):
+            if not reasons and not finder.is_avoided(dish.name, restaurant.cuisine):
                 continue
             why = {
                 ReasonCode.ALLERGEN_CONFLICT: "it contains something you avoid",
@@ -304,6 +356,9 @@ class Turn:
             }.get(reasons[0] if reasons else None, "you asked to leave it out")
             self._set_quantity(line.dish_id, 0)
             self._say(f"I took {line.name} out of your cart: {why}.")
+            removed = True
+        if removed:
+            self._cart_changed()  # the old preview and its question are not true any more
 
     # --- Finding and adding dishes ---
 
@@ -311,12 +366,12 @@ class Turn:
         wishes = message.wishes
         question = self.state.question
         if not message.says_what:
-            if question and question.kind in _ORDER_QUESTIONS:
-                self._say("" if changed else "I did not catch that.")
-                self._repeat_question()
-                return
             if changed and self._cart().lines:
-                self._make_preview()
+                self._make_preview()  # with the new warnings, so it needs a new yes
+                return
+            if question and question.kind in _ORDER_QUESTIONS:
+                self._say("I did not catch that.")
+                self._repeat_question()
                 return
             if not self.state.asked:
                 self.state.qty = wishes[0].qty or self.state.qty
@@ -326,13 +381,27 @@ class Turn:
             wishes = [Wish(qty=wishes[0].qty)]
             self._say("Here is my best guess.")
 
-        wishes = [w.model_copy(update={"qty": w.qty or self.state.qty}) for w in wishes]
+        most = SPICY - 1 if self.state.not_spicy else 5
+        wishes = [
+            wish.model_copy(
+                update={
+                    "qty": wish.qty or self.state.qty,
+                    "max_spice": min(wish.max_spice, most),
+                }
+            )
+            for wish in wishes
+        ]
         if any((wish.qty or 1) > MAX_QTY for wish in wishes):
             self._say(f"I can order at most {MAX_QTY} of one dish.")
             return
-        if message.unknown and self._let_model_answer(wishes[0], message.unknown):
-            return
-        picks = self._pick(wishes, message)
+        understood = bool(wishes[0].dish) and not message.about
+        picks = self._pick(wishes) if understood or not message.unknown else []
+        if message.unknown:
+            strange = " ".join(message.unknown)
+            if picks:
+                self._say(f"I could not match {strange}, so I went by the rest.")
+            elif self._let_model_answer(wishes[0], message.unknown):
+                return
         if picks:
             quantities = [wish.qty or 1 for wish in wishes]
             self._add(
@@ -341,10 +410,8 @@ class Turn:
         else:
             self._offer_nearest(wishes, message.unknown)
 
-    def _pick(self, wishes: list[Wish], message: Message) -> list[Found]:
+    def _pick(self, wishes: list[Wish]) -> list[Found]:
         """One dish for each wish. The model may choose, but only among dishes that already fit."""
-        if message.unknown:
-            return []
         finder = self._find()
         among = self._where_to_look(finder, wishes)
         if len(wishes) == 1:
@@ -378,6 +445,7 @@ class Turn:
         history = [
             {"role": roles[line.role], "content": line.text}
             for line in self.state.history[-7:]
+            if not line.private
         ]
         return Agent(
             models=self.genie.models,
@@ -560,6 +628,15 @@ class Turn:
             self._repeat_question()
         return None
 
+    def _line(self, dish_id: str) -> CartLineView | None:
+        """The cart line of a dish, which another app may have removed in the meantime."""
+        for line in self._cart().lines:
+            if line.dish_id == dish_id:
+                return line
+        self._say("That dish is not in your cart any more.")
+        self._cart_changed()
+        return None
+
     def _edit(self, message: Message) -> None:
         if (
             message.action == "add_more"
@@ -593,7 +670,9 @@ class Turn:
             self._change_quantity(message, dish_id)
 
     def _change_quantity(self, message: Message, dish_id: str) -> None:
-        line = next(line for line in self._cart().lines if line.dish_id == dish_id)
+        line = self._line(dish_id)
+        if line is None:
+            return
         qty = {
             "set_qty": message.qty,
             "add_more": line.qty + (message.qty or 1),
@@ -631,7 +710,9 @@ class Turn:
             return
 
         old = self.genie.shop.catalog.dishes[dish_id]
-        line = next(line for line in cart.lines if line.dish_id == dish_id)
+        line = self._line(dish_id)
+        if line is None:
+            return
         wish = wish.model_copy(update={"qty": wish.qty or line.qty})
         finder = self._find()
         arguments = {
@@ -642,7 +723,11 @@ class Turn:
             "search_dishes", arguments, lambda: finder.replacements(old, wish)
         )
         if not options:
-            elsewhere = finder.find(wish) if wish.dish and len(cart.lines) == 1 else []
+            # Only for a named dish: "less spicy" is compared within the same restaurant.
+            named = wish.dish and not wish.compare and len(cart.lines) == 1
+            elsewhere = (
+                [f for f in finder.find(wish) if f.dish.id != old.id] if named else []
+            )
             if elsewhere:
                 self._add([(elsewhere[0].dish.id, wish.qty)])  # asks before a new cart
                 return
@@ -720,8 +805,12 @@ class Turn:
             notes.append(
                 f"I cannot check for {_join(state.unchecked)}. Please ask the restaurant."
             )
-        for notice in preview.warnings:
-            self._say(notice.message)
+        restaurant = self.genie.shop.catalog.restaurants[preview.restaurant_id]
+        if not is_within_hours(restaurant.open_hours, self.genie.shop.now()):
+            opens = restaurant.open_hours.split("-")[0]
+            notes.append(f"{restaurant.name} usually opens at {opens}.")
+        for note in notes:
+            self._say(note)
 
         lines = _join([f"{line.qty} x {line.name}" for line in preview.lines])
         self._ask(
@@ -808,12 +897,12 @@ class Turn:
         self._repeat_question()
 
     def _ask_cancel(self) -> None:
-        order = self._latest_order()
-        if order is None or order.status in (
-            OrderStatus.CANCELLED,
-            OrderStatus.DELIVERED,
-        ):
-            self._say("You have no order that can be cancelled.")
+        with self.genie.sessions() as session:
+            orders = list_orders(self._shop(), session, self.user_id)
+        still = (OrderStatus.PLACED, OrderStatus.ACCEPTED)
+        order = next((order for order in orders if order.status in still), None)
+        if order is None:
+            self._say("You have no order that can still be cancelled.")
             self._repeat_question()
             return
         self._cart_changed()
@@ -900,8 +989,14 @@ class Turn:
         self._say(f"\n{text}" if self.lines else text)
 
     def _repeat_question(self) -> None:
-        if self.state.question:
-            self._say(self.state.question.text)
+        question = self.state.question
+        if question is None:
+            return
+        self._say(question.text)
+        if question.kind in _ORDER_QUESTIONS and self.state.preview:
+            self.emit(
+                "preview", self.state.preview
+            )  # another tab may show an older one
 
     def _refusal(self, error: ShopError) -> str:
         if ReasonCode.INVALID_QUANTITY in error.reasons:
@@ -938,6 +1033,9 @@ class Turn:
         self, name: str, arguments: dict, action: Callable[[Session], Any]
     ) -> Any:
         """Run something that writes to the database, then tell the page about the new cart."""
+
+        if self.genie.shop.now() >= self.until:
+            raise TimeoutError("this message lost its claim on the chat")
 
         def run() -> Any:
             with self.genie.sessions() as session:
@@ -983,7 +1081,8 @@ def fits_name(name: str, words: Sequence[str]) -> bool:
 def _limits(state: ChatState) -> list[str]:
     limits = [state.diet] if state.diet else []
     limits += [f"no {_plain(allergen)}" for allergen in sorted(state.allergens)]
-    return [*limits, *(f"no {words}" for words in state.avoid)]
+    limits += ["not spicy"] if state.not_spicy else []
+    return [*limits, *(f"no {_food(words)}" for words in state.avoid)]
 
 
 def _summary(result: Any) -> str:
@@ -999,6 +1098,12 @@ def _summary(result: Any) -> str:
         portions = sum(line.qty for line in result.lines)
         return f"{portions} portions, Rs {result.total}"
     return "nothing"
+
+
+def _food(avoided: str) -> str:
+    """A cuisine is stored as "Chinese", which reads better as "Chinese food"."""
+    is_cuisine = avoided in CUISINES.values() and avoided not in ("Desserts", "Seafood")
+    return f"{avoided} food" if is_cuisine else avoided.lower()
 
 
 def _plain(allergen: str) -> str:

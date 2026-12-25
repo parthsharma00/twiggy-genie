@@ -29,7 +29,7 @@ class Finder:
     def __init__(self, shop: Shop, user: User, avoid: Sequence[str] = ()) -> None:
         self.shop = shop
         self.user = user
-        self.avoid = [set(words.split()) for words in avoid]
+        self.avoid = [set(words.lower().split()) for words in avoid]
         # Everything in the user's city that they may order now. Every search starts from this list.
         self.all = [
             found
@@ -48,12 +48,12 @@ class Finder:
                 cuisine=restaurant.cuisine,
             )
             for dish in get_menu(self.shop, self.user, restaurant.id).dishes
-            if dish.allowed and not self.is_avoided(dish.name)
+            if dish.allowed and not self.is_avoided(dish.name, restaurant.cuisine)
         ]
 
-    def is_avoided(self, name: str) -> bool:
-        words = _name_words(name)
-        return any(avoided <= words for avoided in self.avoid)
+    def is_avoided(self, name: str, cuisine: str) -> bool:
+        words, kind = _name_words(name), set(cuisine.lower().split())
+        return any(avoided <= words or avoided == kind for avoided in self.avoid)
 
     def find(self, wish: Wish, among: Sequence[Found] | None = None) -> list[Found]:
         """Every dish that fits, best first."""
@@ -71,13 +71,19 @@ class Finder:
         if len(wishes) == 1:
             return self.find(wishes[0], among)[:1]
         best: list[Found] = []
+        limit = wishes[0].max_total  # said once, so it is for everything together
         for restaurant_id in dict.fromkeys(f.restaurant_id for f in among):
             menu = [f for f in among if f.restaurant_id == restaurant_id]
-            picks = [self.find(wish, menu)[:1] for wish in wishes]
-            if all(picks):
-                flat = [pick for [pick] in picks]
-                if not best or _total_rating(flat) > _total_rating(best):
-                    best = flat
+            fitting = [self.find(wish, menu) for wish in wishes]
+            if not all(fitting):
+                continue
+            picks = [found[0] for found in fitting]
+            if limit is not None and _price(picks, wishes) > limit:
+                picks = [min(found, key=lambda f: f.dish.price) for found in fitting]
+                if _price(picks, wishes) > limit:
+                    continue
+            if not best or _total_rating(picks) > _total_rating(best):
+                best = picks
         return best
 
     def replacements(self, old: Dish, wish: Wish) -> list[Found]:
@@ -113,7 +119,9 @@ class Finder:
         if len(wishes) > 1:
             missing = [wish for wish in wishes if not self.find(wish)]
             if not missing:
-                names = " and ".join(describe(wish) for wish in wishes)
+                names = " and ".join(describe(_without_limits(w)) for w in wishes)
+                if wishes[0].max_total is not None:
+                    names += f" for Rs {wishes[0].max_total} or less together"
                 offers = [f for wish in wishes for f in self.find(wish)[:1]]
                 reason = f"No single restaurant in {self.user.city} has {names}."
                 return reason, offers[:MAX_OFFERS]
@@ -131,13 +139,32 @@ class Finder:
         # Is it only the price, the time or the spice?
         relaxed = self.find(_without_limits(wish))
         if relaxed:
-            return f"Nothing in {city} fits {describe(wish)}. {_closest(relaxed, wish)}"
+            return f"Nothing in {city} fits {describe(wish)}. {self._closest(wish)}"
 
         reasons = self._refusals(wish)
         if reasons:
             return f"I left out every {describe(_without_limits(wish))} in {city}: {reasons}."
         any_ = "" if wish.dish else "any "
         return f"I could not find {any_}{describe(_without_limits(wish))} in {city}."
+
+    def _closest(self, wish: Wish) -> str:
+        """What only the price, or only the time, rules out. The other limits still hold."""
+        facts = []
+        if wish.max_total or wish.max_each:
+            found = self.find(
+                wish.model_copy(update={"max_total": None, "max_each": None})
+            )
+            if found:
+                price = min(f.dish.price for f in found)
+                facts.append(f"the cheapest costs Rs {price}")
+        if wish.max_eta_minutes:
+            found = self.find(wish.model_copy(update={"max_eta_minutes": None}))
+            if found:
+                minutes = min(f.dish.eta_minutes for f in found)
+                facts.append(f"the fastest takes {minutes} minutes")
+        if not facts:
+            return "These come closest."
+        return f"Without that limit, {' and '.join(facts)}."
 
     def _restaurant_problem(self, name: str) -> str | None:
         named = [
@@ -175,7 +202,7 @@ class Finder:
                 why.add(f"does not fit a {profile.diet} diet")
             if reasons == [ReasonCode.RESTAURANT_CLOSED]:
                 why.add("the restaurant is not taking orders")
-            if self.is_avoided(dish.name):
+            if self.is_avoided(dish.name, restaurant.cuisine):
                 why.add("you asked to avoid it")
         return "; ".join(sorted(why))
 
@@ -296,6 +323,11 @@ def _rank(found: Found, wish: Wish) -> tuple:
     )
 
 
+def _price(picks: Sequence[Found], wishes: Sequence[Wish]) -> int:
+    pairs = zip(picks, wishes, strict=True)
+    return sum(found.dish.price * (wish.qty or 1) for found, wish in pairs)
+
+
 def _total_rating(picks: Sequence[Found]) -> float:
     return sum(found.dish.rating for found in picks) + picks[0].restaurant_rating
 
@@ -308,16 +340,3 @@ def _without_limits(wish: Wish) -> Wish:
         veg_only=wish.veg_only,
         qty=wish.qty,
     )
-
-
-def _closest(relaxed: Sequence[Found], wish: Wish) -> str:
-    facts = []
-    if wish.max_total or wish.max_each:
-        facts.append(f"the cheapest costs Rs {min(f.dish.price for f in relaxed)}")
-    if wish.max_eta_minutes:
-        facts.append(
-            f"the fastest takes {min(f.dish.eta_minutes for f in relaxed)} minutes"
-        )
-    if not facts:
-        return "These come closest."
-    return f"Without that limit, {' and '.join(facts)}."

@@ -126,6 +126,7 @@ def dish(**wanted) -> str:
 def test_adding_what_it_may_not(chat, arguments) -> None:
     p = chat(call("search_dishes"), call("add_to_cart", arguments), diet="veg")
     p.say("something spicy under 300")
+    assert len(p.cart) == 1  # the rules chose instead
     for dish_id in p.cart:
         chosen = catalog.dishes[dish_id]
         assert chosen.spice_level >= 4 and chosen.price <= 300

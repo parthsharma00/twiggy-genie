@@ -14,6 +14,7 @@ from typing import Any
 from app.genie.finder import Found, describe, fits
 from app.genie.llm import ModelError, Models
 from app.genie.reader import Reader, Wish
+from app.policy import ALLERGEN_WORDS
 
 MAX_STEPS = 6
 MAX_SECONDS = 45  # less than the 60 seconds for which a chat is claimed
@@ -66,6 +67,7 @@ TOOLS = [
 # The model's own words must not touch these subjects. Code answers them from the data.
 _NOT_ITS_BUSINESS = re.compile(
     r"\d|₹|\b(rs|rupees?|prices?|costs?|free|safe\w*|allerg\w*|clos\w+|shut\w*|open\w*|approv\w+|plac(?:e|ed|ing)"
+    rf"|{'|'.join(ALLERGEN_WORDS)}|vegan|veg|vegetarian|eggetarian|jain|halal|contain\w*|healthy"
     r"|order\w*|confirm\w*|address\w*|budget\w*|guarante\w+|deliver\w*|cancel\w*|pay\w*|availab\w*|unavailab\w*|sold|restaurants?|https?|www)\b",
     re.IGNORECASE,
 )

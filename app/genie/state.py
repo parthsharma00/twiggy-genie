@@ -36,7 +36,8 @@ class Question(BaseModel):
     """The one thing Genie is waiting to hear. A yes counts only for the question it answers."""
 
     id: str = Field(default_factory=lambda: secrets.token_hex(4))
-    kind: str  # place, over_budget, high_value, replace_cart, choose, which, what or cancel_order
+    # place, over_budget, high_value, replace_cart, choose, which, what, allergy or cancel_order
+    kind: str
     text: str
     options: list[Option] = []
 
@@ -44,6 +45,7 @@ class Question(BaseModel):
 class Line(BaseModel):
     role: str  # user or genie
     text: str
+    private: bool = False  # may hold an address, so the model never gets it
 
 
 class ChatState(BaseModel):
@@ -55,11 +57,14 @@ class ChatState(BaseModel):
     allergens: frozenset[Allergen] = frozenset()
     avoid: list[str] = []
     unchecked: list[str] = []
+    not_spicy: bool = False  # a taste, so asking for something spicy ends it
 
     question: Question | None = None
     asked: bool = False  # one clarifying question per request
     to_add: list[tuple[str, int]] = []  # dishes that wait for "start a new cart?"
-    edit: Message | None = None  # the edit that waits for "which dish?"
+    edit: Message | None = (
+        None  # the message that waits for "which dish?" or "which allergy?"
+    )
     qty: int | None = None  # "make it two", said before there was a dish
     order_id: str | None = None  # the order that waits for "really cancel?"
 
