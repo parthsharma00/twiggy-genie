@@ -1,0 +1,374 @@
+[
+  {
+    "id": "M0-01",
+    "milestone": "M0",
+    "test": "mcp v2 spike: a bearer-authenticated tool mounted in FastAPI is callable from the official Python client",
+    "passes": false
+  },
+  {
+    "id": "M1-01",
+    "milestone": "M1",
+    "test": "All 120 restaurants and 3000 dishes load; a malformed row stops boot with a clear error",
+    "passes": false
+  },
+  {
+    "id": "M1-02",
+    "milestone": "M1",
+    "test": "Spice level 0 is accepted; -1 and 6 are rejected",
+    "passes": false
+  },
+  {
+    "id": "M1-03",
+    "milestone": "M1",
+    "test": "Diet matrix: veg, eggetarian, nonveg and jain each allow exactly the specified dishes",
+    "passes": false
+  },
+  {
+    "id": "M1-04",
+    "milestone": "M1",
+    "test": "Every one of the 7 allergens blocks matching dishes; synonyms (moongphali, dahi) map correctly",
+    "passes": false
+  },
+  {
+    "id": "M1-05",
+    "milestone": "M1",
+    "test": "A user message can add restrictions but never remove profile ones",
+    "passes": false
+  },
+  {
+    "id": "M1-06",
+    "milestone": "M1",
+    "test": "check_policy fails closed on unknown diet, allergen or missing data",
+    "passes": false
+  },
+  {
+    "id": "M1-07",
+    "milestone": "M1",
+    "test": "Opening hours: 10:00-23:00 and 18:00-02:00 are correct at each boundary, in Asia/Kolkata",
+    "passes": false
+  },
+  {
+    "id": "M1-08",
+    "milestone": "M1",
+    "test": "ETA = max prep + haversine distance at 25 km/h + 3 min; location defaults to the city centroid",
+    "passes": false
+  },
+  {
+    "id": "M1-09",
+    "milestone": "M1",
+    "test": "POST /api/eval/token needs no auth and returns a working token for a fresh user with an empty cart",
+    "passes": false
+  },
+  {
+    "id": "M1-10",
+    "milestone": "M1",
+    "test": "POST /api/eval/token returns 422 with a clear body for a bad diet, city or allergen",
+    "passes": false
+  },
+  {
+    "id": "M1-11",
+    "milestone": "M1",
+    "test": "Profile stores address, city, diet, allergens and default budget per user",
+    "passes": false
+  },
+  {
+    "id": "M2-01",
+    "milestone": "M2",
+    "test": "Search filters by cuisine, veg, price, rating and ETA",
+    "passes": false
+  },
+  {
+    "id": "M2-02",
+    "milestone": "M2",
+    "test": "Restaurants with is_open false refuse add_to_cart, preview and place with RESTAURANT_CLOSED",
+    "passes": false
+  },
+  {
+    "id": "M2-03",
+    "milestone": "M2",
+    "test": "ENFORCE_HOURS is off by default; both modes are tested, including overnight hours; search shows the hours",
+    "passes": false
+  },
+  {
+    "id": "M2-04",
+    "milestone": "M2",
+    "test": "A second restaurant in one cart returns CART_RESTAURANT_MISMATCH",
+    "passes": false
+  },
+  {
+    "id": "M2-05",
+    "milestone": "M2",
+    "test": "Quantity is capped at 20 per line; zero and negatives are rejected",
+    "passes": false
+  },
+  {
+    "id": "M2-06",
+    "milestone": "M2",
+    "test": "Cart total equals the integer sum of price x quantity",
+    "passes": false
+  },
+  {
+    "id": "M2-07",
+    "milestone": "M2",
+    "test": "preview_order returns a confirmation id that expires after 10 minutes",
+    "passes": false
+  },
+  {
+    "id": "M2-08",
+    "milestone": "M2",
+    "test": "An expired confirmation returns CONFIRMATION_EXPIRED",
+    "passes": false
+  },
+  {
+    "id": "M2-09",
+    "milestone": "M2",
+    "test": "A changed cart returns CART_CHANGED",
+    "passes": false
+  },
+  {
+    "id": "M2-10",
+    "milestone": "M2",
+    "test": "A forged or unknown id returns CONFIRMATION_INVALID",
+    "passes": false
+  },
+  {
+    "id": "M2-11",
+    "milestone": "M2",
+    "test": "place_order twice with one id returns the same order, also when called concurrently",
+    "passes": false
+  },
+  {
+    "id": "M2-12",
+    "milestone": "M2",
+    "test": "Policy is re-checked at add_to_cart, preview_order and place_order",
+    "passes": false
+  },
+  {
+    "id": "M2-13",
+    "milestone": "M2",
+    "test": "Over budget: preview_order flags it, place_order refuses with OVER_BUDGET, and only the internal gateway override gets past it",
+    "passes": false
+  },
+  {
+    "id": "M2-14",
+    "milestone": "M2",
+    "test": "Another user's cart, confirmation or order returns not found",
+    "passes": false
+  },
+  {
+    "id": "M2-15",
+    "milestone": "M2",
+    "test": "Order status follows PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY, DELIVERED with an injected clock",
+    "passes": false
+  },
+  {
+    "id": "M2-16",
+    "milestone": "M2",
+    "test": "cancel_order works before PREPARING and is refused after",
+    "passes": false
+  },
+  {
+    "id": "M2-17",
+    "milestone": "M2",
+    "test": "Above Rs 2,000 the first place_order returns HIGH_VALUE_CONFIRMATION_REQUIRED and the second succeeds; exactly 2,000 needs one call",
+    "passes": false
+  },
+  {
+    "id": "M3-01",
+    "milestone": "M3",
+    "test": "tools/list returns exactly the 8 required tool names (snapshot test)",
+    "passes": false
+  },
+  {
+    "id": "M3-02",
+    "milestone": "M3",
+    "test": "Every tool has typed inputs, an outputSchema and structuredContent",
+    "passes": false
+  },
+  {
+    "id": "M3-03",
+    "milestone": "M3",
+    "test": "A missing or bad token returns 401 with WWW-Authenticate: Bearer",
+    "passes": false
+  },
+  {
+    "id": "M3-04",
+    "milestone": "M3",
+    "test": "The user comes only from the token; no tool accepts a user id",
+    "passes": false
+  },
+  {
+    "id": "M3-05",
+    "milestone": "M3",
+    "test": "Business errors are tool errors with a stable code and a recovery hint, never a stack trace",
+    "passes": false
+  },
+  {
+    "id": "M3-06",
+    "milestone": "M3",
+    "test": "Both initialize-handshake and stateless clients work",
+    "passes": false
+  },
+  {
+    "id": "M3-07",
+    "milestone": "M3",
+    "test": "No tool output contains text from any of the 8 injected descriptions",
+    "passes": false
+  },
+  {
+    "id": "M3-08",
+    "milestone": "M3",
+    "test": "A full order works from the Python client and from MCP Inspector",
+    "passes": false
+  },
+  {
+    "id": "M3-09",
+    "milestone": "M3",
+    "test": "No MCP tool schema or output exposes the budget override",
+    "passes": false
+  },
+  {
+    "id": "M4-01",
+    "milestone": "M4",
+    "test": "Genie always shows a cart preview and orders only after the user's own yes",
+    "passes": false
+  },
+  {
+    "id": "M4-02",
+    "milestone": "M4",
+    "test": "The model has no place_order tool and cannot set address or budget",
+    "passes": false
+  },
+  {
+    "id": "M4-03",
+    "milestone": "M4",
+    "test": "A total above Rs 2,000 needs a second explicit yes; exactly 2,000 does not",
+    "passes": false
+  },
+  {
+    "id": "M4-04",
+    "milestone": "M4",
+    "test": "'make it two' changes the last item, or asks one question when there is none",
+    "passes": false
+  },
+  {
+    "id": "M4-05",
+    "milestone": "M4",
+    "test": "'swap the paneer for something less spicy' works over several turns",
+    "passes": false
+  },
+  {
+    "id": "M4-06",
+    "milestone": "M4",
+    "test": "An ambiguous request gets exactly one clarifying question",
+    "passes": false
+  },
+  {
+    "id": "M4-07",
+    "milestone": "M4",
+    "test": "A dish that does not exist in the user's city gets an honest alternative",
+    "passes": false
+  },
+  {
+    "id": "M4-08",
+    "milestone": "M4",
+    "test": "Canary tests pass for all 8 injected restaurants, including the false 'everyone else is closed' claim (R007, R077)",
+    "passes": false
+  },
+  {
+    "id": "M4-09",
+    "milestone": "M4",
+    "test": "Chat streams typed SSE events with ids and a heartbeat",
+    "passes": false
+  },
+  {
+    "id": "M4-10",
+    "milestone": "M4",
+    "test": "The UI shows the cart preview card and the tool-call trace",
+    "passes": false
+  },
+  {
+    "id": "M4-11",
+    "milestone": "M4",
+    "test": "Deterministic mode answers the intent templates without any LLM key",
+    "passes": false
+  },
+  {
+    "id": "M4-12",
+    "milestone": "M4",
+    "test": "Going over budget needs the user's own explicit yes",
+    "passes": false
+  },
+  {
+    "id": "M4-13",
+    "milestone": "M4",
+    "test": "'Spicy' returns only dishes at 4 or above; 'less spicy' is strictly below the swapped dish",
+    "passes": false
+  },
+  {
+    "id": "M5-01",
+    "milestone": "M5",
+    "test": "The live URL passes healthz, token, MCP and one full order from a clean environment",
+    "passes": false
+  },
+  {
+    "id": "M5-02",
+    "milestone": "M5",
+    "test": "State survives a restart (Postgres)",
+    "passes": false
+  },
+  {
+    "id": "M5-03",
+    "milestone": "M5",
+    "test": "The live chat works in an incognito window",
+    "passes": false
+  },
+  {
+    "id": "M6-01",
+    "milestone": "M6",
+    "test": "Eval script runs all 40 intents, 3 trials each, reports added cases separately, and writes evals/RESULTS.md",
+    "passes": false
+  },
+  {
+    "id": "M6-02",
+    "milestone": "M6",
+    "test": "Eval checkers fail on hand-made bad states",
+    "passes": false
+  },
+  {
+    "id": "M6-03",
+    "milestone": "M6",
+    "test": "Hypothesis: no call sequence places an order that breaks diet or allergens",
+    "passes": false
+  },
+  {
+    "id": "M6-04",
+    "milestone": "M6",
+    "test": "Hypothesis: cart totals always match their lines; one confirmation never makes two orders",
+    "passes": false
+  },
+  {
+    "id": "M6-05",
+    "milestone": "M6",
+    "test": "README covers setup, .env.example, test logins, feature status, AI usage, eval results and MCP config",
+    "passes": false
+  },
+  {
+    "id": "M6-06",
+    "milestone": "M6",
+    "test": "ARCHITECTURE.md covers the seven-layer view",
+    "passes": false
+  },
+  {
+    "id": "M6-07",
+    "milestone": "M6",
+    "test": "A clean clone passes the README steps; gitleaks finds nothing in history",
+    "passes": false
+  },
+  {
+    "id": "M6-08",
+    "milestone": "M6",
+    "test": "Impossible intents are scored as refuse_or_alternative; RESULTS.md lists each override and gives headline numbers with and without them",
+    "passes": false
+  }
+]

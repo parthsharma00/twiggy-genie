@@ -1,0 +1,33 @@
+# Decisions
+
+Short notes on choices the contest brief left open. Drafted with Claude from my build prompt; I review the wording as I go.
+
+## Made before coding
+1. **One FastAPI service** serves REST, `/mcp`, chat and a static UI. One thing to deploy and debug. State lives in Postgres (SQLite locally); the catalog is read-only, so it stays in memory.
+2. **MCP mounted in the same app**, per-user bearer tokens, no OAuth. The user comes only from the token, so a tool argument can never act as someone else.
+3. **User location is the city centroid** unless the profile has coordinates, because the eval token only gives a city. Travel is straight-line distance at 25 km/h plus 3 minutes.
+4. **No fees or taxes.** The total is an integer sum in code, so a budget check is exact.
+5. **Opening hours** use Asia/Kolkata and an injectable clock, so I can test midnight without waiting for it. See 15 for when they block orders.
+6. **One restaurant per cart**, as real delivery apps do. At most 20 per line.
+7. **One pure `check_policy` function**, called at add, preview and place. One place to test, and a gap in one step is caught by the next. It refuses when unsure.
+8. **Preview then confirm.** The confirmation id is bound to the user and the exact cart. Placing twice returns the same order. In Genie the model never sees `place_order`, so an injection cannot order anything.
+9. **Order status is calculated from the time placed**, not by a background worker. Nothing to crash, and a restart loses nothing.
+10. **Plain function-calling loop, no agent framework**, so I can explain every line. The model turns words into filters; code applies them.
+11. **Several LLM providers behind one interface**, plus a no-LLM mode, because free tiers hit rate limits.
+12. **Typed SSE events.** `cart_update` is the UI's only source of truth, not the model's text.
+
+## Made while building
+13. **Spice is validated as 0 to 5.** The dataset README says 1 to 5, but 430 dishes are 0. I trust the data over its description. "Spicy" means 4 or above; "less spicy" is relative to the dish being swapped.
+14. **Hooks are Python, not shell with `jq`.** One less tool to install.
+
+15. **"Closed" means the `is_open` flag. Opening hours are opt-in (`ENFORCE_HOURS`).** I do not know what time the grader runs, and the dataset README says its tests order D0001, which would fail at night. The hours logic is still written and tested.
+16. **Over budget: preview warns, place refuses (OVER_BUDGET).** A preview is only information, so it should not fail. In Genie the user can say "yes, go over"; that override is internal and MCP clients cannot reach it.
+17. **Above Rs 2,000, the first `place_order` is refused and the second succeeds.** This gives MCP clients a real pause to ask again without adding arguments. A client could just retry, so the strict check is in the Genie gateway, which needs the user's own second yes.
+18. **Asking for something that does not exist is a test, not a failure.** Pune has no biryani and "Spice House 7" is not a restaurant. Genie says so and offers the nearest options. I score these as refuse-or-alternative, list each one with its reason, and report the results with and without them, so I am not grading myself generously.
+
+## Known weakness, and what I would do next
+Over MCP, every "yes" arrives as a tool call made by a model, so the server cannot verify that a human meant it. The server enforces
+what it can verify: a valid, unexpired id tied to the user and cart, policy re-checked when placing, one order per id, and a forced
+second ask above Rs 2,000. The check on human intent is in the Genie gateway, where the human actually is.
+To close the gap for outside clients I would add a signed consent token or an approval link. I skipped MCP elicitation because client
+support is uneven.

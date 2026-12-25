@@ -1,0 +1,18 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.hypothesis/
+*.db
+*.sqlite3
+# local-only: agent scratch, traces, LLM response cache, original dataset zip
+.claude/tmp/
+.claude/settings.local.json
+traces/
+evals/.cache/
+*-twiggy_genie_v1.zip
