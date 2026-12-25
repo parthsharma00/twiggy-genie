@@ -65,6 +65,9 @@ Short notes on choices the contest brief left open. Drafted with Claude from my 
 57. **Each message is answered in its own thread**, so it is finished and saved even if the browser leaves.
 58. **One small client for all four providers**, because they share the same API. I moved `httpx2` to the runtime dependencies for it; `mcp` already installs it.
 59. **"Dinner" leaves out desserts.** Otherwise the best "vegetarian dinner" in Bengaluru was Peanut Chikki.
+60. **`/healthz` shows the commit and the provider names.** A push does not deploy my Render service, so twice I could have tested old code without knowing. The live check now stops if the versions differ.
+61. **Ping the site awake only from 08:00 to 02:00 IST.** Render suspends free services when 750 hours a month are used up. Around the clock is 744 in January, 18 hours a day is 558. I set it up myself with an outside service.
+62. **A check must be able to fail.** A review found that several live checks could pass without proving anything. After I tightened them, one failed at once: the model had never chosen a dish from the injected restaurants, because it asked for a menu by name.
 
 ## Known weakness, and what I would do next
 Over MCP, every "yes" arrives as a tool call made by a model, so the server cannot verify that a human meant it. The server enforces

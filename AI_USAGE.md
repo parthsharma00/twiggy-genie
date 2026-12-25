@@ -19,6 +19,8 @@ An honest record: where AI helped, where I checked it, and where I did not use i
 | 2026-12-25 | Claude Code reviewer subagent | Checked the M3 diff: some crashes were reported as the caller's mistake and never logged, and `place_order` told clients that a retry is harmless, which is wrong above Rs 2,000. Both fixed |
 | 2026-12-25 | Claude Code (Opus 5.6) | M4: tested the local model, planned it (I approved the plan), wrote the code, page, tests and docs |
 | 2026-12-25 | Claude Code reviewer subagent, twice | First check of M4: "no peanuts, I'm allergic" was read as a wish for peanuts, a removed dish was offered again, and a limit for two dishes was not applied to their sum. Second check, of the fixes: more allergy phrases were missed. The reading of allergies was rewritten, with a safety net |
+| 2026-12-25 | Claude Code (Opus 5.6) | M5: planned it (I approved the plan), wrote the version check, the restart and model checks and the deploy guide. I deployed it myself |
+| 2026-12-25 | Claude Code reviewer subagent | Checked the M5 diff: nothing wrong in the app, but 7 checks that could pass without proving anything. All fixed, and that uncovered a real bug in the model's menu tool |
 
 ## Where I checked it
 
@@ -39,6 +41,7 @@ An honest record: where AI helped, where I checked it, and where I did not use i
 | 2026-12-25 | Genie with the local model `qwen3:8b`, on the 40 sample intents, run by Claude Code | No rule broken |
 | 2026-12-25 | The page in a browser, on desktop and phone size, by Claude Code | Works; the page's script has no automated test |
 | 2026-12-25 | The live site with M4, with `scripts/check_live.py` run by Claude Code | All 40 checks pass, without a model key; cold start 27.7 s |
+| 2026-12-25 | The live site at `b2ea40a` and a restart, with `scripts/check_live.py` run by Claude Code | All 41 checks and the restart check pass, without a model. Gemini is not yet tested there |
 
 ## Where I did not use AI
 

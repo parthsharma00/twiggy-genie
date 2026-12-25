@@ -309,13 +309,13 @@
     "id": "M5-01",
     "milestone": "M5",
     "test": "The live URL passes healthz, token, MCP and one full order from a clean environment",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M5-02",
     "milestone": "M5",
     "test": "State survives a restart (Postgres)",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M5-03",

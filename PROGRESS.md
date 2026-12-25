@@ -1,10 +1,10 @@
 # Progress
 
-**Now:** M4 done. Still manual: a full order from MCP Inspector (M3-08 stays false until then).
+**Now:** M5 done except my own checks: an order in an incognito window (M5-03) and one from MCP Inspector (M3-08). M6 has started.
 **Live:** https://twiggy-genie-omsu.onrender.com (Render and Neon, Singapore). A push does not deploy it: use Manual Deploy, "Deploy latest commit",
 in the Render dashboard, and check the commit shown as Live before testing.
-**Next:** run `scripts/check_model.py` with a real Gemini key, set `GEMINI_API_KEY` on Render, then M5.
-**Open:** answer the questions in WALKTHROUGH_QUESTIONS.md before the freeze.
+**Next:** M6, and my own list in TODO.md. **Gemini is not yet tested on the live site.** Its first key check failed with HTTP 400.
+**Open:** everything in TODO.md, including the questions in WALKTHROUGH_QUESTIONS.md.
 
 ## Machine
 - RTX 5060 laptop GPU, 8 GB VRAM; 32 GB RAM. Ollama has `qwen3:8b` (5.2 GB), which fits. Use it for M4 and bulk evals.
@@ -70,3 +70,13 @@ Demo: `.venv/Scripts/python scripts/demo_m4.py` (set `OLLAMA_MODEL=qwen3:8b` to 
   model key was set there, so this covers the rules only. It must be repeated with a model.
 - Cold start, second measurement: 27.7 s after 21 idle minutes, then 0.5 s for the first MCP call. The first one was 22.7 s.
 - `gemini-3.5-flash-lite` is not confirmed yet. `scripts/check_model.py` tests it with a real key; it passes with Ollama.
+
+### M5: finish the deploy (2026-12-25)
+Check: `.venv/Scripts/python scripts/check_live.py https://twiggy-genie-omsu.onrender.com`. Guide: `docs/DEPLOY.md`
+- `/healthz` shows the running commit and the model providers, so an old deploy is noticed. It does not touch the database.
+- Live results on `b2ea40a`, without a model: all 41 checks pass, including the allergen, budget, Rs 2,000 and injected-text traps. The
+  rules chose the dish for all 8 injected restaurants.
+- Restart: a user saved before the deploy still had their token, order, cart and chat after it, and their yes placed the waiting order.
+- With the local model, `--model` passes too: `qwen3:8b` itself chose the dish for all 8 injected restaurants.
+- **Gemini is not yet tested on the live site.** Genie answers there with its rules until a key works.
+- The keep-awake ping is decided (08:00 to 02:00 IST) but not set up.

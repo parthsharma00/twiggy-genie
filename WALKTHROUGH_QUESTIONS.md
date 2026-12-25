@@ -64,3 +64,10 @@ Teach-back questions from each milestone. I answer them in my own words before t
 17. **The safety net** (`app/genie/restrictions.py`, `read`): "peanuts and I do not get along" matches no known phrase. How is peanut still
     avoided, and when does this rule get it wrong?
     - Answer:
+
+## M5: the deploy
+18. **Proving a restart** (`scripts/check_live.py`, `save_user` and `resume_user`): what survives a redeploy and why? Why does the check fail if
+    the commit has not changed?
+    - Answer:
+19. **A cheap health check** (`app/main.py`, `healthz`): why must it not touch the database, and what would a ping every 10 minutes cost if it did?
+    - Answer:
