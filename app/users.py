@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from sqlalchemy.orm import Session
 
 from app.catalog import Allergen, Catalog, City
-from app.db import Token, User
+from app.db import Cart, Token, User
 from app.policy import Diet, DietProfile
 
 
@@ -35,7 +35,8 @@ def create_user(
     )
     token = secrets.token_urlsafe(32)
     session.add(user)
-    session.flush()  # the user row must exist before the token points at it
+    session.flush()  # the user row must exist before others point at it
+    session.add(Cart(user_id=user.id))
     session.add(Token(token_hash=hash_token(token), user_id=user.id))
     session.commit()
     return user, token

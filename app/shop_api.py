@@ -4,10 +4,27 @@ from typing import Annotated, Any
 
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, StrictInt
 
+from app.cart import CartView, add_to_cart, clear_cart, set_quantity, view_cart
 from app.errors import ShopError
 from app.search import Menu, SearchFilters, SearchResult, get_menu, search_restaurants
 from app.shop import Shop
+
+
+class Body(BaseModel):
+    # An unknown field is an error, so nobody can believe that sending one did something.
+    model_config = ConfigDict(extra="forbid")
+
+
+class AddItem(Body):
+    dish_id: str
+    qty: StrictInt = 1
+    replace_cart: bool = False
+
+
+class SetQuantity(Body):
+    qty: StrictInt
 
 
 async def _show_shop_error(_: Request, error: ShopError) -> JSONResponse:
@@ -33,3 +50,23 @@ def add_shop_api(app: FastAPI, shop: Shop, DbSession: Any, CurrentUser: Any) -> 
     @app.get("/api/restaurants/{restaurant_id}/menu")
     def menu(restaurant_id: str, user: CurrentUser) -> Menu:
         return get_menu(shop, user, restaurant_id)
+
+    @app.get("/api/cart")
+    def get_cart(user: CurrentUser, session: DbSession) -> CartView:
+        return view_cart(shop, session, user)
+
+    @app.delete("/api/cart")
+    def delete_cart(user: CurrentUser, session: DbSession) -> CartView:
+        return clear_cart(shop, session, user.id)
+
+    @app.post("/api/cart/items")
+    def add_item(body: AddItem, user: CurrentUser, session: DbSession) -> CartView:
+        return add_to_cart(
+            shop, session, user.id, body.dish_id, body.qty, body.replace_cart
+        )
+
+    @app.put("/api/cart/items/{dish_id}")
+    def set_item(
+        dish_id: str, body: SetQuantity, user: CurrentUser, session: DbSession
+    ) -> CartView:
+        return set_quantity(shop, session, user.id, dish_id, body.qty)

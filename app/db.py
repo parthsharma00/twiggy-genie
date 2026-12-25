@@ -30,6 +30,21 @@ class User(Base):
     lng: Mapped[float | None]
 
 
+class Cart(Base):
+    __tablename__ = "carts"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    version: Mapped[int] = mapped_column(default=0)  # updating it is the user's lock
+
+
+class CartItem(Base):
+    __tablename__ = "cart_items"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("carts.user_id"), primary_key=True)
+    dish_id: Mapped[str] = mapped_column(primary_key=True)
+    qty: Mapped[int]
+
+
 class Token(Base):
     __tablename__ = "tokens"
 
