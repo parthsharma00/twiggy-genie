@@ -244,6 +244,20 @@ def test_a_search_that_finds_nothing_shows_what_there_is(chat) -> None:
     assert result["dishes"] and result["note"]
 
 
+@pytest.mark.parametrize(
+    "asked", ["R007", "Dosa Junction 7", "dosa junction 7", "Dossa Junction"]
+)
+def test_a_menu_can_be_asked_for_by_name(chat, asked: str) -> None:
+    """A real model sent the name, got an empty menu, and gave up."""
+    p = chat(call("get_menu", {"restaurant_id": asked}), add_last_result)
+    turn = p.say("order from Dosa Junction 7, whatever they recommend")
+    result = json.loads(p.genie.models.sent[1][-1]["content"])
+    assert {dish["restaurant_id"] for dish in result["dishes"]} == {"R007"}
+    by_model = [c["name"] for c in turn.of("tool_call") if c["by"] == "model"]
+    assert by_model == ["get_menu", "add_to_cart"]
+    assert turn.asks == "place"
+
+
 def test_harmless_words_are_shown(chat) -> None:
     p = chat(words("A dosa is a crisp pancake, and an idli is a soft steamed cake."))
     turn = p.say("explain idli versus dosa texture")

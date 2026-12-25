@@ -197,6 +197,10 @@ class Agent:
             and item.dish.spice_level >= min_spice
             and (max_spice is None or item.dish.spice_level <= max_spice)
         ]
+        return self._show_or_all(found)
+
+    def _show_or_all(self, found: Sequence[Found]) -> dict:
+        """An empty answer made a model say that nothing is available, so it never gets one."""
         if not found:
             return self._show(self.candidates) | {
                 "note": "Nothing matched that search, so here is what fits the limits."
@@ -204,8 +208,15 @@ class Agent:
         return self._show(found)
 
     def _menu(self, arguments: dict) -> dict:
-        wanted = arguments.get("restaurant_id")
-        return self._show([f for f in self.candidates if f.restaurant_id == wanted])
+        # Models often send the name instead of the id.
+        wanted = str(arguments.get("restaurant_id") or "").lower()
+        return self._show_or_all(
+            [
+                item
+                for item in self.candidates
+                if wanted in (item.restaurant_id.lower(), item.restaurant_name.lower())
+            ]
+        )
 
     def _show(self, found: Sequence[Found]) -> dict:
         """Named fields only, so that nothing untrusted can come along by accident."""
