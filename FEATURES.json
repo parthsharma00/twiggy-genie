@@ -3,7 +3,7 @@
     "id": "M0-01",
     "milestone": "M0",
     "test": "mcp v2 spike: a bearer-authenticated tool mounted in FastAPI is callable from the official Python client",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M1-01",

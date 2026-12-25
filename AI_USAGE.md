@@ -9,6 +9,8 @@ An honest record: where AI helped, where I checked it, and where I did not use i
 | before 2026-12-25 | AI chat (TODO: which tool) | Research on the brief and help preparing the build prompt (TODO: check this describes it correctly) |
 | 2026-12-25 | Claude Code (Opus 5.6) | Profiled the dataset, found errors in the brief, drafted the scaffolding, hooks and docs |
 | 2026-12-25 | AI chat that had read the contest page | Advised on the open questions in SPEC 2.3, the schedule and cut order, and the MCP weakness note in DECISIONS.md |
+| 2026-12-25 | Claude Code (Opus 5.6) | M0: read the installed mcp 2.4.1 source, planned the spike (I approved the plan), wrote the code, tests and docs |
+| 2026-12-25 | Claude Code reviewer subagent | Checked the M0 diff against the spec; found that the `ALLOWED_HOSTS` setting had no test |
 
 ## Where I checked it
 
@@ -17,6 +19,7 @@ An honest record: where AI helped, where I checked it, and where I did not use i
 | 2026-12-25 | Brief against the dataset (script by Claude Code) | Spice is 0 to 5, 8 injections not 6, 13 intents not 8 |
 | 2026-12-25 | The claim that intents 15, 20, 29 and 34 are impossible: queried again before changing how they are scored | Confirmed, even counting closed restaurants |
 | 2026-12-25 | Contest dashboard and rules pages, for dataset sharing and the deadline | No sharing restriction; the two pages disagree on the deadline |
+| 2026-12-25 | M0 code, by tests run by Claude Code: failing first (21 failed), then passing | 28 pass, both protocol versions, over real HTTP |
 
 ## Where I did not use AI
 

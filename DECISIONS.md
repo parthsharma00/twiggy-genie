@@ -24,6 +24,10 @@ Short notes on choices the contest brief left open. Drafted with Claude from my 
 16. **Over budget: preview warns, place refuses (OVER_BUDGET).** A preview is only information, so it should not fail. In Genie the user can say "yes, go over"; that override is internal and MCP clients cannot reach it.
 17. **Above Rs 2,000, the first `place_order` is refused and the second succeeds.** This gives MCP clients a real pause to ask again without adding arguments. A client could just retry, so the strict check is in the Genie gateway, which needs the user's own second yes.
 18. **Asking for something that does not exist is a test, not a failure.** Pune has no biryani and "Spice House 7" is not a restaurant. Genie says so and offers the nearest options. I score these as refuse-or-alternative, list each one with its reason, and report the results with and without them, so I am not grading myself generously.
+19. **MCP keeps no sessions in memory (`stateless_http=True`).** Older clients would otherwise lose their session whenever the free host restarts or sleeps. All state belongs in the database anyway.
+20. **MCP is mounted at `/`, after the REST routes.** The cost: a wrong method on a REST path returns 404 instead of 405. I accept that.
+21. **Tests run a real server on a free port**, not an in-process client, so the Host check, startup and auth are tested as deployed.
+22. **Direct dependencies are pinned exactly, and `uv.lock` records the rest**, so `uv sync --frozen` rebuilds exactly what I tested.
 
 ## Known weakness, and what I would do next
 Over MCP, every "yes" arrives as a tool call made by a model, so the server cannot verify that a human meant it. The server enforces
