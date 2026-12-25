@@ -24,6 +24,9 @@ def wish(text: str) -> dict:
         ("something under 300", {"max_total": 300}),
         ("something below ₹1,200", {"max_total": 1200}),
         ("max rs 250 please", {"max_total": 250}),
+        ("I've only got 200 bucks, feed me", {"max_total": 200}),
+        ("I have 150 rupees", {"max_total": 150}),
+        ("a meal for rs 300", {"max_total": 300}),
         ("I don't want to spend more than 300", {"max_total": 300}),
         ("something, not more than rs 300", {"max_total": 300}),
         ("a dish for 150 rupees or less", {"max_total": 150}),
@@ -61,6 +64,7 @@ def test_limits(text: str, expected: dict) -> None:
         ("masala dosa x3", ["masala", "dosa"], 3),
         ("a couple of vada pavs", ["vada", "pav"], 2),
         ("a dozen idlis", ["idli"], 12),
+        ("half a dozen vada pav", ["vada", "pav"], 6),
         ("egg fried rice please", ["egg", "fried", "rice"], None),
         ("I want prawn curry", ["prawn", "curry"], None),
         ("panner tikka", ["paneer", "tikka"], None),  # a common misspelling
@@ -76,6 +80,12 @@ def test_dishes_without_an_and_between_them() -> None:
     first, second = reader.read("one dosa two idlis").wishes
     assert (first.dish, first.qty) == (["dosa"], 1)
     assert (second.dish, second.qty) == (["idli"], 2)
+
+
+def test_a_day_is_not_a_dish() -> None:
+    message = reader.read("we don't do meat on tuesdays, so a north indian dinner")
+    assert message.diet == Diet.VEG and message.unknown == []
+    assert message.wishes[0].cuisine == "North Indian"
 
 
 def test_the_cheapest() -> None:
@@ -212,6 +222,11 @@ def test_only_a_whole_yes_or_no_is_an_answer(text: str, answer: str | None) -> N
         ("yes but make it two", "set_qty", [], 2),
         ("make the dosa 4", "set_qty", ["dosa"], 4),
         ("change it to 5", "set_qty", [], 5),
+        ("actually, three of those", "set_qty", [], 3),
+        ("just one is enough", "set_qty", [], 1),
+        ("only one please", "set_qty", [], 1),
+        ("bump it up to 4 plates", "set_qty", [], 4),
+        ("I need 6 of them", "set_qty", [], 6),
         ("one more", "add_more", [], 1),
         ("add another", "add_more", [], 1),
         ("two more dosas", "add_more", ["dosa"], 2),
@@ -280,6 +295,9 @@ def test_restaurant_names() -> None:
     ("text", "clear"),
     [
         ("something nice", False),
+        ("I'm starving", False),
+        ("feed me", False),
+        ("feeling peckish", False),
         ("I'm hungry", False),
         ("get me some food", False),
         ("anything good for dinner", False),

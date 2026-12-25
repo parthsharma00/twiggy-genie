@@ -86,6 +86,16 @@ PHRASES = {
     # No rule knows these cues, so the safety net has to catch them.
     "peanuts and I do not get along": {A.PEANUT},
     "I puff up with peanuts, never again": {A.PEANUT},
+    # From the evals, where Genie had not seen these requests before.
+    "my daughter breaks out if she has egg, so a noodle dish for her": {A.EGG},
+    "a dessert, and mind that I am coeliac": {A.GLUTEN},
+    "celiac here, something spicy": {A.GLUTEN},
+    "I have coeliac disease": {A.GLUTEN},
+    "my son reacts to milk": {A.DAIRY},
+    "my throat closes up with peanuts": {A.PEANUT},
+    "peanuts give my son a reaction": {A.PEANUT},
+    "she gets a rash from egg": {A.EGG},
+    "I carry an epipen for nuts": NUTS,
 }
 
 

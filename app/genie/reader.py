@@ -106,7 +106,9 @@ _FILLER = set(
     im ive id ill dont doesnt cant isnt whats thats lets sir madam restaurant restaurants place places near
     nearby around here order's evening morning afternoon night day working work kids kid party two's wife
     husband severe severely serious seriously bad badly strong strongly food known life threatening extra safe
-    because rush hurry worries issue issues heavy oily fancy expensive cold boring spend pay exceed exception exceptions along again especially them longer deathly highly quite mom dad mother father friend colleague colleagues team sure fresh hot warm filling comfort
+    because rush hurry worries issue issues heavy oily fancy expensive cold boring spend pay exceed exception exceptions along again especially starving famished peckish feed mind
+        monday mondays tuesday tuesdays wednesday wednesdays thursday thursdays friday fridays saturday
+        saturdays sunday sundays them longer deathly highly quite mom dad mother father friend colleague colleagues team sure fresh hot warm filling comfort
     """)
 )
 
@@ -207,16 +209,18 @@ class Reader:
 
         limit = (
             r"(?:don't|dont|do not|can't|cannot|won't) [a-z ]{0,20}(?:more than|over|above)"
-            r"|under|below|within|less than|max|maximum|up ?to|at most|not more than|no more than|not over|not above"
+            r"|under|below|within|less than|max|maximum|(?<!it )(?<!that )(?<!them )up ?to|at most|not more than|no more than|not over|not above"
             r"|cheaper than|budget(?: of| is)?"
         )
         rupees = r"(?:rs\.?|inr|rupees|bucks)"
         match = rest.take(
             rf"(?:{limit}) (?:of )?(?:{rupees} ?)?(\d{{1,6}})(?: ?{rupees})?"
         )
-        match = match or rest.take(rf"(\d{{1,6}}) ?{rupees}(?: or less| max| budget)")
+        match = match or rest.take(
+            rf"(\d{{1,6}}) ?{rupees}(?: or less| max| budget)?|{rupees} ?(\d{{1,6}})"
+        )
         if match:
-            amount = int(match[1])
+            amount = int(match[1] or match[2])
             if rest.take(r"each|apiece|per (?:dish|plate|person|head|item)"):
                 wish.max_each = amount
             else:
@@ -302,6 +306,15 @@ class Reader:
         ):
             message.action = "swap"
             message.target = dish_in(match[1])
+        elif match := rest.take(
+            rf"(?:bump|raise|increase|reduce|lower|cut|bring)(?: (?:it|that|this|them))?(?: up| down| back)? to {_N}"
+            rf"|{_N} of (?:those|them|these)"
+        ) or re.fullmatch(
+            rf"(?:just|only) {_N}(?: is enough| is fine| will do)?(?: please)?|{_N} (?:is enough|is fine|will do)",
+            clean.strip(" .!"),
+        ):
+            message.action = "set_qty"
+            message.qty = _number(match[1] or match[2])
         elif match := rest.take(
             rf"(?:make|change|set) (?:it|that|this|them|(?:the |my )?([a-z ]+?))(?: to)? {_N}(?: of (?:them|it|those))?{please}"
         ):
@@ -439,6 +452,8 @@ def _read_quantity(rest: _Rest) -> int | None:
         return _number(match[1])
     if rest.take(r"(?:a )?couple(?: of)?"):
         return 2
+    if rest.take(r"half (?:a )?dozen"):
+        return 6
     if rest.take(r"(?:a |one )?dozen"):
         return 12
     if match := rest.take(r"x ?(\d{1,4})|(\d{1,4}) ?x"):

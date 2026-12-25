@@ -105,9 +105,15 @@ _ALLERGY = re.compile(r"\b(?:allerg(?:ic|y|ies)|intoleran\w+)\b")
 _WARNING = re.compile(
     rf"(?<![\w'])(?:no|not|never|nothing|none|without|avoid\w*|against|except|allerg\w+|intoleran\w+|{_CANNOT}"
     r"|sick|ill|unwell|hives|rash|itch\w*|vomit\w*|swell\w*|swollen|hospital|doctor|die|kills?"
+    r"|breaks? out|closes? up|reactions?|reacts?|epipen|anaphyla\w*|faints?|chokes?"
     r"|off limits|i'm off|out of|cut out|stop|stopped|quit|given up|gave up|upsets?|zero|poison\w*|dangerous"
     r"|nahi|nahin|mat|bina)(?![\w'])"
 )
+# Illnesses that name no food, and the food they rule out.
+_ILLNESSES = [
+    (re.compile(r"\b(?:a )?co?eliacs?(?: disease)?\b"), "gluten"),
+    (re.compile(r"\b(?:a )?diabet(?:ic|ics|es)\b"), "sugar"),  # the data cannot say
+]
 _WANTING = re.compile(
     r"\b(?:with|want|like|love|get|order|add|give|need|craving|extra|more|some)\b"
 )
@@ -149,6 +155,8 @@ class RestrictionReader:
             r"without \1",
             text,
         )
+        for illness, avoid in _ILLNESSES:
+            text = illness.sub(f" allergic to {avoid} ", text)
         has_allergy = _ALLERGY.search(text) is not None
         anything = False
 
