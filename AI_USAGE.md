@@ -17,6 +17,8 @@ An honest record: where AI helped, where I checked it, and where I did not use i
 | 2026-12-25 | Claude Code reviewer subagent | Checked the M2 diff: two profile edits at once could leave an old-city address on a new city, and the contract tests were too strict in one place and too weak in others. All fixed |
 | 2026-12-25 | Claude Code (Opus 5.6) | M3: read the installed SDK's tool code, planned it (I approved the plan), wrote the tools, tests and docs |
 | 2026-12-25 | Claude Code reviewer subagent | Checked the M3 diff: some crashes were reported as the caller's mistake and never logged, and `place_order` told clients that a retry is harmless, which is wrong above Rs 2,000. Both fixed |
+| 2026-12-25 | Claude Code (Opus 5.6) | M4: tested the local model, planned it (I approved the plan), wrote the code, page, tests and docs |
+| 2026-12-25 | Claude Code reviewer subagent, twice | First check of M4: "no peanuts, I'm allergic" was read as a wish for peanuts, a removed dish was offered again, and a limit for two dishes was not applied to their sum. Second check, of the fixes: more allergy phrases were missed. The reading of allergies was rewritten, with a safety net |
 
 ## Where I checked it
 
@@ -32,6 +34,10 @@ An honest record: where AI helped, where I checked it, and where I did not use i
 | 2026-12-25 | M3 tools, by tests run by Claude Code with the official Python client over real HTTP, in both protocol versions: failing first (90 failed), then passing | All pass |
 | 2026-12-25 | MCP Inspector 2.20.0, run by Claude Code: its command line listed the tools, added a dish and showed a refusal; its web page connected | Works. My own full order in Inspector: TODO |
 | 2026-12-25 | The live site, from outside, with `scripts/check_live.py` run by Claude Code | All 16 checks pass, on Postgres; cold start 22.7 s |
+| 2026-12-25 | M4 code, by tests run by Claude Code: each part failing first, then passing. A scripted hostile model tries to order, invent dishes and make false claims | All pass |
+| 2026-12-25 | How allergies are read, with 40 sentence patterns written after the code, each with 54 allergen words | First try: 11 patterns missed. After the fix: all caught |
+| 2026-12-25 | Genie with the local model `qwen3:8b`, on the 40 sample intents, run by Claude Code | No rule broken |
+| 2026-12-25 | The page in a browser, on desktop and phone size, by Claude Code | Works; the page's script has no automated test |
 
 ## Where I did not use AI
 

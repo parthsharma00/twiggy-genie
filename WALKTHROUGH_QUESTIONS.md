@@ -53,3 +53,14 @@ Teach-back questions from each milestone. I answer them in my own words before t
 14. **The lock on Postgres** (`app/cart.py`, `locked_user`): SQLite locks the whole file. What does Postgres lock, and why does the same
     code still make one order out of ten simultaneous calls?
     - Answer:
+
+## M4: Genie
+15. **What the model decides** (`app/genie/agent.py`, `gateway.py`): a user writes "something spicy under 300, no peanuts". What does code
+    decide, what does the model decide, and what happens if the model calls `place_order`?
+    - Answer:
+16. **One yes, one question** (`app/genie/gateway.py`, `_answer` and `_ask_next_or_place`): an order of Rs 2,500 with a budget of 400. Which
+    questions does Genie ask, and why can a double click not answer two of them?
+    - Answer:
+17. **The safety net** (`app/genie/restrictions.py`, `read`): "peanuts and I do not get along" matches no known phrase. How is peanut still
+    avoided, and when does this rule get it wrong?
+    - Answer:

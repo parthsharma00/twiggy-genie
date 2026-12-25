@@ -1,8 +1,8 @@
 # Progress
 
-**Now:** M3 done, except one manual step: place a full order from MCP Inspector (M3-08 stays false until then).
+**Now:** M4 done. Still manual: a full order from MCP Inspector (M3-08 stays false until then).
 **Live:** https://twiggy-genie-omsu.onrender.com (Render and Neon, Singapore). Every push to `main` may redeploy it.
-**Next:** plan M4.
+**Next:** check why Render still serves the version from before M4, add a Gemini key there, then plan M5.
 **Open:** answer the questions in WALKTHROUGH_QUESTIONS.md before the freeze.
 
 ## Machine
@@ -53,4 +53,15 @@ Demo: `.venv/Scripts/python scripts/demo_m3.py`
 Check: `.venv/Scripts/python scripts/check_live.py https://twiggy-genie-omsu.onrender.com` (add `--cold` to time the first requests)
 - All 16 outside checks pass, including ten simultaneous orders, which is the first proof that the per-user lock works on Postgres.
 - Warm: a token takes 0.1 to 0.2 s, an MCP connection with one call about 0.45 s. After 20 idle minutes the first token took 22.7 s.
-- Still to do: `.env.example` lacks `TIME_SCALE`. Claude may not touch that file, so I must save it myself.
+- Still to do: `.env.example` lacks `TIME_SCALE` and the M4 settings. Claude may not touch that file, so I must save it myself.
+
+### M4: Genie (2026-12-25)
+Demo: `.venv/Scripts/python scripts/demo_m4.py` (set `OLLAMA_MODEL=qwen3:8b` to let the local model choose)
+- `app/genie/restrictions.py` reads what must be avoided, first, and cuts it out of the message. `reader.py` then reads the rest: price,
+  time, spice, dishes, quantity and what to do.
+- `app/genie/gateway.py` runs one message from start to end. It is the only place in Genie that places orders, and only after a yes.
+- `app/genie/finder.py` ranks the dishes that fit. When none does, it says why and offers the nearest.
+- `app/genie/agent.py` is the model's loop: at most 6 steps and 45 seconds. `llm.py` tries the providers in order.
+- `app/genie/state.py` keeps the chat in the database. `routes.py` streams the events, and `app/static/` draws them.
+- Live run with `qwen3:8b` on the 40 sample intents: no diet, allergen or price violation, and no order without a yes. The model chose the
+  dish in 16 of 17 cases, and the rules in the other. About 2.2 seconds per answer. This is one run each; the real evals are M6.

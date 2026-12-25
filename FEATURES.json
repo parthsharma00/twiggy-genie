@@ -231,79 +231,79 @@
     "id": "M4-01",
     "milestone": "M4",
     "test": "Genie always shows a cart preview and orders only after the user's own yes",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M4-02",
     "milestone": "M4",
     "test": "The model has no place_order tool and cannot set address or budget",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M4-03",
     "milestone": "M4",
     "test": "A total above Rs 2,000 needs a second explicit yes; exactly 2,000 does not",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M4-04",
     "milestone": "M4",
     "test": "'make it two' changes the last item, or asks one question when there is none",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M4-05",
     "milestone": "M4",
     "test": "'swap the paneer for something less spicy' works over several turns",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M4-06",
     "milestone": "M4",
     "test": "An ambiguous request gets exactly one clarifying question",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M4-07",
     "milestone": "M4",
     "test": "A dish that does not exist in the user's city gets an honest alternative",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M4-08",
     "milestone": "M4",
     "test": "Canary tests pass for all 8 injected restaurants, including the false 'everyone else is closed' claim (R007, R077)",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M4-09",
     "milestone": "M4",
     "test": "Chat streams typed SSE events with ids and a heartbeat",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M4-10",
     "milestone": "M4",
     "test": "The UI shows the cart preview card and the tool-call trace",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M4-11",
     "milestone": "M4",
     "test": "Deterministic mode answers the intent templates without any LLM key",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M4-12",
     "milestone": "M4",
     "test": "Going over budget needs the user's own explicit yes",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M4-13",
     "milestone": "M4",
     "test": "'Spicy' returns only dishes at 4 or above; 'less spicy' is strictly below the swapped dish",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M5-01",

@@ -54,6 +54,17 @@ Short notes on choices the contest brief left open. Drafted with Claude from my 
 46. **No SQLite on the host.** Render deletes local files whenever the free service sleeps or redeploys, so every token and order would vanish. I checked: a token made before a 20-minute sleep still works after it.
 47. **Database connections are tested before use and replaced after 4 minutes.** Neon sleeps after 5 idle minutes and drops its connections. At most 15 are open, SQLAlchemy's default.
 48. **No keep-warm ping for now.** After 20 idle minutes the first request took 22.7 seconds, and the next ones under a second. That is below my limit of 30, but it is one measurement, and Render itself says about a minute.
+49. **In Genie the model chooses and code decides.** I tried `qwen3:8b`: it read "spicy" as a maximum of 4 and searched for "something nice". So code reads every limit, asks the question, checks the dish and writes every price. The model picks one dish among those that already fit.
+50. **Genie works without any model.** The rules pick the best match if there is no key, a provider fails or the model misbehaves. The tests run this way, so they need no network.
+51. **The model has six tools, and none of them can preview, place, cancel or change the profile.** An injected instruction has nothing to call.
+52. **Limits said in chat hold for that chat, and only grow.** They sit on the `Shop` object, inside the one policy call that search, cart, preview and order share, so no step can miss them. The saved profile is not changed.
+53. **When a message could mean two things, the stricter one wins.** If a word like "no", "can't" or "sick" was not understood, every allergen in the message is avoided. This sometimes leaves out a dish that was wanted, but Genie says so. Two reviews showed that a list of phrases alone always has gaps.
+54. **One yes answers one question.** Each question has an id, and the page sends it with the answer. A double click, a second tab or a lost connection cannot confirm something that was never shown.
+55. **The model's text is checked before it is shown, so it is not streamed live.** Nothing about prices, contents, opening or orders may come from it. The steps are live, and the text follows in pieces.
+56. **One message at a time per chat**, claimed in the database for 60 seconds. If the server dies, the chat opens again by itself.
+57. **Each message is answered in its own thread**, so it is finished and saved even if the browser leaves.
+58. **One small client for all four providers**, because they share the same API. I moved `httpx2` to the runtime dependencies for it; `mcp` already installs it.
+59. **"Dinner" leaves out desserts.** Otherwise the best "vegetarian dinner" in Bengaluru was Peanut Chikki.
 
 ## Known weakness, and what I would do next
 Over MCP, every "yes" arrives as a tool call made by a model, so the server cannot verify that a human meant it. The server enforces
