@@ -6,10 +6,10 @@ from datetime import UTC, datetime
 
 from pydantic import BaseModel
 
-from app.catalog import Catalog, Dish, Restaurant
+from app.catalog import Allergen, Catalog, Dish, Restaurant
 from app.db import User
 from app.eta import distance_km
-from app.policy import CartLine, ReasonCode, check_policy
+from app.policy import CartLine, Diet, ReasonCode, add_restrictions, check_policy
 from app.users import diet_profile, user_location
 
 
@@ -23,6 +23,9 @@ class Shop:
     clock: Callable[[], datetime] = utc_now  # tests pass their own
     enforce_hours: bool = False
     time_scale: float = 1.0
+    # Limits the user stated in a Genie chat. They apply on top of the saved profile.
+    chat_diet: Diet | None = None
+    chat_allergens: frozenset[Allergen] = frozenset()
 
     def now(self) -> datetime:
         # Always UTC, so a time looks the same before and after it is saved.
@@ -41,8 +44,11 @@ class Shop:
         restaurant: Restaurant,
     ) -> list[ReasonCode]:
         """check_policy with this shop's clock and settings, so no caller can forget them."""
+        profile = diet_profile(user)
+        if self.chat_diet or self.chat_allergens:
+            profile = add_restrictions(profile, self.chat_diet, self.chat_allergens)
         return check_policy(
-            diet_profile(user),
+            profile,
             cart,
             dish,
             qty,
