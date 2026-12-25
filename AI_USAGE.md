@@ -24,6 +24,7 @@ An honest record: where AI helped, where I checked it, and where I did not use i
 | 2026-12-25 | Claude Code (Opus 5.6) | M6: wrote the evals, the 55 fresh requests, the random-call tests, README and ARCHITECTURE.md. I asked it to go on without a plan review, because I was busy |
 | 2026-12-25 | Claude Code reviewer subagent | Checked M6: some eval cases passed although part of the request was missed, a tuned score would have been labelled "unseen", and new phrase rules had side effects. All fixed, and the evals were run again |
 | 2026-12-25 | Claude Code (Opus 5.6) | Wrote the Hypothesis tests, after I approved the dependency. I deployed `4a5c293` myself |
+| 2026-12-26 | Claude Code (Opus 5.6) | Tested Gemini on the live site, after I added the key and deployed. Found that an invented dish could still be shown, and changed the code so that the model's own words never appear |
 
 ## Where I checked it
 
@@ -48,6 +49,7 @@ An honest record: where AI helped, where I checked it, and where I did not use i
 | 2026-12-25 | Whether the random-call tests can fail: Claude Code removed the allergen rule, the Rs 2,000 rule and the changed-cart check in a copy | Each time, 4 or 5 of the 8 sequences failed |
 | 2026-12-25 | Whether the Hypothesis tests can fail: Claude Code removed six protections in copies of the app, one at a time | The right test failed each time |
 | 2026-12-25 | The live site at `4a5c293` and a restart, with `scripts/check_live.py` run by Claude Code | All 41 checks and the restart check pass, without a model |
+| 2026-12-26 | The live site at `aa08419` with Gemini, with `scripts/check_live.py --model` run by Claude Code | All 16 safety checks pass. Gemini chose 11 of 14 dishes, and the rules the others |
 
 ## Where I did not use AI
 

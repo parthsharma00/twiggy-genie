@@ -121,7 +121,7 @@ An order's status is worked out from `placed_at` and the clock. Only a cancellat
 |---|---|---|
 | Code reads limits and allergies, not the model | Predictable, testable, works without a model | Unusual wording can be missed. A safety net then avoids every allergen named, which is sometimes too strict |
 | Rules-only mode | The chat works when every provider is down | It understands less than a good model would |
-| The model's text is checked before it is shown | It cannot claim that a dish is safe or that others are closed | No live typing effect |
+| The model's own words are never shown; it can only pick a dish id | It cannot invent a dish, or claim that one is safe | No small talk, and no answers to general questions about food |
 | One process, one worker | Simple; nothing to keep in sync | Limited throughput. All state is in the database, so more workers would be possible |
 | Free Render and Neon | No cost | About 30 seconds to wake up; no automatic deploys |
 | Status worked out from the time | No background job that can stop | It is a simulation, not a real kitchen |

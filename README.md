@@ -104,7 +104,7 @@ uv run python -m evals.run --trials 3      # the evals, without a model
 | Evals: 40 sample intents, 3 trials each | Done, see below |
 | Good to have: tool-call trace, shown live | Done. The text itself is checked first and then sent in pieces |
 | Good to have: preference memory; live order tracking over SSE | Not built. Ask "where is my order?" instead |
-| Gemini as the hosted model | **Not yet tested on the live site.** Genie answers there with its rules |
+| Gemini as the hosted model | Done, on the free tier. When it fails or hits a limit, the rules answer |
 
 [FEATURES.json](FEATURES.json) has the detailed list.
 
@@ -113,7 +113,8 @@ uv run python -m evals.run --trials 3      # the evals, without a model
   Genie avoid every allergen named in the message. Someone will still find a sentence that gets past both. Allergies saved in the profile do not depend
   on wording: they are checked for every dish and again for every order.
 - **Requests in fresh words often failed the first time**: 56% to 70% worked. The 100% below is for sentences I had seen.
-- **Gemini is not yet tested on the live site.** The site answers with its rules now. The model results below are from `qwen3:8b` on my own computer.
+- **Gemini does not answer every message.** In the last live check it chose 11 of 14 dishes, and the rules chose the other three. After an error from Gemini,
+  Genie leaves it alone for a minute. All safety checks passed either way. The eval results below are from `qwen3:8b` on my own computer, not from Gemini.
 - **Cold start:** after 15 idle minutes, the first request took 23 and 28 seconds in two tests. Later ones are fast.
 - **Over MCP, the server cannot know that a person said yes.** It sees only that the client called `place_order` with a valid confirmation. In the chat,
   Genie waits for the person's own yes.

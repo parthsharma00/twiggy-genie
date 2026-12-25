@@ -67,4 +67,4 @@ service in the same workspace. `/healthz` does not touch the database, so Neon c
 | `/mcp` answers 403 | The request has an `Origin` header, so it comes from a web page. That is refused on purpose |
 | The service does not start | Render's log names the setting or the data row that is wrong |
 | `models` is `[]` in `/healthz` | The key is missing, or was added after the last deploy |
-| `models` is right, but the rules answer | The provider refused or was too slow. The log says `gemini failed`, with the status. It is tried again after a minute |
+| `models` is right, but the rules answer | The provider refused or was too slow. The log says `gemini failed`, and the chat event `status` gives the same reason, such as `HTTPStatusError 429` (too many calls). It is tried again after a minute |

@@ -73,6 +73,9 @@ Short notes on choices the contest brief left open. Drafted with Claude from my 
 65. **Six sample intents are scored as "says no and offers something else"**, because what they ask for does not exist in that city. The report also shows the score without this.
 66. **Random call sequences test the MCP tools**, with Python's own `random`. The plan names Hypothesis, which I have not approved as a dependency yet, so M6-03 and M6-04 stay open.
 67. **Hypothesis is now a test-only dependency**, and covers M6-03 and M6-04. It makes up call sequences, also with a profile edit between the preview and the order, and shortens a failing one. The examples are the same on every run, so the suite cannot fail by chance; the price is that it does not try new ones. The random test of 66 stays, for its long sequences and the budget.
+68. **The model's own words are never shown.** This replaces 55. A list of forbidden words let "You could go for a Margherita pizza or some sushi" through, and no list can recognise every invented dish. Now the model can only choose the id of a dish it was shown, or say that the request is unclear, and code writes every sentence. The price: Genie no longer answers questions such as "what is an idli?".
+69. **A model that answers in words is reminded once to use a tool.** Gemini sometimes searched and then only talked, so its choice was lost and the rules took over.
+70. **The chat events name the model, and say why the rules took over**, for example `gemini: HTTPStatusError 429`. Only the provider, the kind of error and the status, never its text. Before, a failing model could not be told from a working one from outside.
 
 ## Known weakness, and what I would do next
 Over MCP, every "yes" arrives as a tool call made by a model, so the server cannot verify that a human meant it. The server enforces

@@ -21,5 +21,6 @@
 
 ### A second one, from the model
 **Case 210:** "dinner ideas?". In the first run `qwen3:8b` answered in its own words and listed grilled salmon and margherita pizza, which no menu here has.
-The scoring marked the case as failed only because no real dish was offered; I saw the invented ones by reading the reply. The model's own words may
-no longer suggest food at all: only code offers dishes, from the data. This case still counts as failed now, because Genie asks a question instead.
+The scoring marked the case as failed only because no real dish was offered; I saw the invented ones by reading the reply. My first fix was
+a list of words that the model may not use. On 26 December I found that "You could go for a Margherita pizza or some sushi" still got through. So now the
+model's own words are never shown at all: it can only choose the id of a real dish. This case still counts as failed now, because Genie asks a question instead.

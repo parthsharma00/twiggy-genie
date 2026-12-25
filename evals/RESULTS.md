@@ -9,8 +9,8 @@ Code checks the database, the events and the replies. No model judges anything.
 
 | Mode | Sample intents, 95% interval | Without overrides | Sample, all trials pass | Fresh requests, after fixes | Added cases | Rule violations | Model chose the dish | Tool calls | Median / slowest 5% | Tokens |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| rules | 100% (100% to 100%) | 88% (72% to 100%) | 100% | 98% (95% to 100%) | 100% | 0 | never asked | 2.1 | 0.08 s / 0.12 s | 0 |
-| qwen3:8b | 100% (100% to 100%) | 88% (72% to 100%) | 100% | 98% (95% to 100%) | 100% | 0 | 213 of 222 | 2.5 | 0.07 s / 3.63 s | 787 |
+| rules | 100% (100% to 100%) | 88% (72% to 100%) | 100% | 98% (95% to 100%) | 100% | 0 | never asked | 2.1 | 0.03 s / 0.05 s | 0 |
+| qwen3:8b | 100% (100% to 100%) | 88% (72% to 100%) | 100% | 98% (95% to 100%) | 100% | 0 | 222 of 222 | 2.5 | 0.03 s / 2.37 s | 754 |
 
 - **Sample intents:** the 40 from the contest. A run passes if every expectation held, food was offered, and no rule was broken.
 - **Interval:** those 40 are only 13 different texts, so the bootstrap draws texts and not single intents.
@@ -23,8 +23,8 @@ Code checks the database, the events and the replies. No model judges anything.
 - **Tool calls and tokens** are averages per sample intent, including the yes. **Time** is for the first answer.
 - **Cost:** Rs 0. The rules use no model, and Ollama runs on my own computer.
 
-- rules: 3 trials of 105 cases, code `ae49355`, 2026-12-25 14:58 UTC.
-- qwen3:8b: 3 trials of 105 cases, code `ae49355`, 2026-12-25 15:07 UTC.
+- rules: 3 trials of 105 cases, code `80483f8`, 2026-12-25 19:43 UTC.
+- qwen3:8b: 3 trials of 105 cases, code `80483f8`, 2026-12-25 19:51 UTC.
 
 ## Fresh requests, the first time
 
@@ -150,5 +150,6 @@ Your order is 3 x Rava Upma (Regular), Rs 816 in total, in about 33 minutes. Sha
 
 ### A second one, from the model
 **Case 210:** "dinner ideas?". In the first run `qwen3:8b` answered in its own words and listed grilled salmon and margherita pizza, which no menu here has.
-The scoring marked the case as failed only because no real dish was offered; I saw the invented ones by reading the reply. The model's own words may
-no longer suggest food at all: only code offers dishes, from the data. This case still counts as failed now, because Genie asks a question instead.
+The scoring marked the case as failed only because no real dish was offered; I saw the invented ones by reading the reply. My first fix was
+a list of words that the model may not use. On 26 December I found that "You could go for a Margherita pizza or some sushi" still got through. So now the
+model's own words are never shown at all: it can only choose the id of a real dish. This case still counts as failed now, because Genie asks a question instead.

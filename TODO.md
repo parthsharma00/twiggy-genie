@@ -5,17 +5,11 @@ Only I can do these. Work from top to bottom. **Submit before 23:59 IST.** Delet
 ## 1. The live site first, so that Claude can check it while I write
 - [ ] **Keep-awake ping.** At a service such as cron-job.org, open `https://twiggy-genie-omsu.onrender.com/healthz` every 10 minutes, **only from 08:00 to
   02:00 IST**. Around the clock could use up Render's 750 free hours, and Render then suspends the site until the next month.
-- [ ] **Gemini key.** Optional: the site works without it. If it still fails after a second try, go on to the next step. Run this in my own terminal:
-  ```
-  $env:GEMINI_API_KEY = [Net.NetworkCredential]::new('', (Read-Host 'Gemini key' -AsSecureString)).Password; .venv/Scripts/python scripts/check_model.py; Remove-Item Env:GEMINI_API_KEY
-  ```
-  - PASS: add `GEMINI_API_KEY` in Render, under Environment.
-  - "the key itself was refused" (this is the HTTP 400): the pasted text is not a working key. Copy it again from Google AI Studio (Get API key), without
-    spaces or quotes.
-  - "the key works, but the model did not answer": pick a model id from the list it prints, and add it in Render as `GEMINI_MODEL`, together with the key.
-- [ ] **Manual Deploy**, once, after the key (or without it). Render: Manual Deploy, Deploy latest commit. `/healthz` must then show the newest commit on
-  GitHub, and `"models":["gemini"]` if I added the key.
-- [ ] **Tell Claude "deployed"**, and whether the key is in. Claude then runs the live, restart and model checks, and updates the README.
+- [x] **Gemini key.** It works.
+- [ ] **Manual Deploy** of the fix for invented dishes. Render: Manual Deploy, Deploy latest commit. `/healthz` must then show the newest commit on GitHub.
+- [ ] **Tell Claude "deployed".** Claude then runs the live, restart and model checks on it.
+- [ ] **Look once in Render, under Logs,** for `gemini failed`, on 26 Dec at about 01:05 and 01:12 IST, and tell Claude what follows it. 429 means too many calls
+  for the free tier. Under Environment, check whether `GEMINI_MODEL` is set. If not, the model is `gemini-3.5-flash-lite`.
 
 ## 2. Two test orders on the live site
 - [ ] **Incognito order** (M5-03): open https://twiggy-genie-omsu.onrender.com in an incognito window, press Start ordering, write "masala dosa", press

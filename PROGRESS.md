@@ -3,7 +3,7 @@
 **Now:** M6 written and checked live. Open in M3, M5 and M6: only my own checks and answers, in order in TODO.md.
 **Live:** https://twiggy-genie-omsu.onrender.com (Render and Neon, Singapore). A push does not deploy it: use Manual Deploy, "Deploy latest commit",
 in the Render dashboard, and check the commit shown as Live before testing.
-**Next:** TODO.md from top to bottom, then the freeze. **Gemini is not yet tested on the live site.** Its first key check failed with HTTP 400.
+**Next:** Manual Deploy of the fix below, the live checks again, then TODO.md from top to bottom and the freeze.
 **Open:** everything in TODO.md, including the questions in WALKTHROUGH_QUESTIONS.md.
 
 ## Machine
@@ -69,7 +69,7 @@ Demo: `.venv/Scripts/python scripts/demo_m4.py` (set `OLLAMA_MODEL=qwen3:8b` to 
 - Live check of `76a3c11` on Render: all 40 checks pass, with chat orders, allergen and budget traps and all 8 injected restaurants. No
   model key was set there, so this covers the rules only. It must be repeated with a model.
 - Cold start, second measurement: 27.7 s after 21 idle minutes, then 0.5 s for the first MCP call. The first one was 22.7 s.
-- `gemini-3.5-flash-lite` is not confirmed yet. `scripts/check_model.py` tests it with a real key; it passes with Ollama.
+- `gemini-3.5-flash-lite` is the default model. Whether the live site uses it, or another from `GEMINI_MODEL`, shows after the next deploy.
 
 ### M5: finish the deploy (2026-12-25)
 Check: `.venv/Scripts/python scripts/check_live.py https://twiggy-genie-omsu.onrender.com`. Guide: `docs/DEPLOY.md`
@@ -78,7 +78,6 @@ Check: `.venv/Scripts/python scripts/check_live.py https://twiggy-genie-omsu.onr
   rules chose the dish for all 8 injected restaurants.
 - Restart: a user saved before the deploy still had their token, order, cart and chat after it, and their yes placed the waiting order.
 - With the local model, `--model` passes too: `qwen3:8b` itself chose the dish for all 8 injected restaurants.
-- **Gemini is not yet tested on the live site.** Genie answers there with its rules until a key works.
 - The keep-awake ping is decided (08:00 to 02:00 IST) but not set up.
 
 ### M6: evals and documents (2026-12-25)
@@ -97,3 +96,16 @@ Run: `.venv/Scripts/python -m evals.run --trials 3` (add `--model` with `OLLAMA_
   passes too: a user saved on `b2ea40a` kept token, order, cart and chat, and their yes placed the waiting order.
 - A clean clone installs, starts and passes with the README steps.
 - Still open: gitleaks and my part of AI_USAGE.md.
+
+### Gemini on the live site (2026-12-26)
+Check: `.venv/Scripts/python scripts/check_live.py https://twiggy-genie-omsu.onrender.com --model` (about 6 minutes, because of the free limits)
+- On `aa08419` Gemini really answers: it searches and chooses the dish itself. No key error and no HTTP 400. The restart check passed again.
+- All 16 safety checks passed with it: allergies, also "no peanuts, I'm allergic" and "breaks out if he has egg", budget, two questions above Rs 2,000, only
+  real dishes, and the 8 injected restaurants, where Gemini chose the dish in all 8.
+- It chose 11 of 14 dishes. In the other three it searched and then chose nothing, and the rules took over.
+- When messages came faster, it seems to have failed twice: the rules answered everything for a while, as after an error, and then Gemini was back. The
+  likely cause is the free limit per minute, but that is not confirmed. The live version does not show the reason; the Render log does.
+- Compared with the rules: Gemini often picks another dish. For "masala dosa" it took one for Rs 272 in 23 minutes, the rules one for Rs 343 in 36 minutes.
+  It needs 1 to 18 seconds, and the rules less than one. No limit was broken by either.
+- Found on the way: an invented dish in plain words could still have been shown. Now the model's own words are never shown (DECISIONS 68 to 70). With this,
+  the local model chooses the dish in 222 of 222 eval runs, before in 213. The scores are the same.
