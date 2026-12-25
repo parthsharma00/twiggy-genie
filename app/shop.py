@@ -1,0 +1,65 @@
+"""What every shop function needs, and the small pieces that several of them share."""
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+from pydantic import BaseModel
+
+from app.catalog import Catalog, Dish, Restaurant
+from app.db import User
+from app.eta import distance_km
+from app.policy import CartLine, ReasonCode, check_policy
+from app.users import diet_profile, user_location
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+@dataclass(frozen=True)
+class Shop:
+    catalog: Catalog
+    clock: Callable[[], datetime] = utc_now  # tests pass their own
+    enforce_hours: bool = False
+    time_scale: float = 1.0
+
+    def km_to(self, user: User, restaurant: Restaurant) -> float:
+        here = user_location(user, self.catalog)
+        return distance_km(restaurant.lat, restaurant.lng, *here)
+
+    def policy_reasons(
+        self,
+        user: User,
+        cart: Sequence[CartLine],
+        dish: Dish,
+        qty: int,
+        restaurant: Restaurant,
+    ) -> list[ReasonCode]:
+        """check_policy with this shop's clock and settings, so no caller can forget them."""
+        return check_policy(
+            diet_profile(user),
+            cart,
+            dish,
+            qty,
+            restaurant,
+            self.clock(),
+            enforce_hours=self.enforce_hours,
+        )
+
+
+class Notice(BaseModel):
+    """Something the user should know, that does not stop them."""
+
+    code: str
+    message: str
+
+
+def city_notices(user: User, restaurant: Restaurant) -> list[Notice]:
+    if restaurant.city == user.city:
+        return []
+    message = (
+        f"{restaurant.name} is in {restaurant.city}, but the delivery address is in"
+        f" {user.city}. Delivery would take far longer than usual."
+    )
+    return [Notice(code="DIFFERENT_CITY", message=message)]

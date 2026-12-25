@@ -1,23 +1,27 @@
 """The one FastAPI service: REST routes first, then the MCP server."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from datetime import datetime
 
 from fastapi import FastAPI
 from mcp.server.transport_security import TransportSecuritySettings
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from app.api import add_api
+from app.api import add_api, make_login
 from app.catalog import load_catalog
 from app.db import Base
 from app.mcp_server import create_mcp_server
 from app.settings import Settings
+from app.shop import Shop, utc_now
+from app.shop_api import add_shop_api
 
 
-def create_app(settings: Settings) -> FastAPI:
+def create_app(settings: Settings, clock: Callable[[], datetime] = utc_now) -> FastAPI:
     """Build a new app. A function, because an MCP session manager can only be started once."""
     catalog = load_catalog()  # raises, and so stops startup, if any row is wrong
+    shop = Shop(catalog, clock, settings.enforce_hours, settings.time_scale)
     engine = create_engine(settings.database_url, pool_pre_ping=True)
     sessions = sessionmaker(engine, expire_on_commit=False)
 
@@ -46,7 +50,10 @@ def create_app(settings: Settings) -> FastAPI:
     def healthz() -> dict[str, str]:
         return {"status": "ok"}
 
-    add_api(app, sessions, catalog)
+    login = make_login(sessions)
+    add_api(app, catalog, *login)
+    add_shop_api(app, shop, *login)
+    app.state.shop, app.state.sessions = shop, sessions  # for tests
 
     # Last, because a mount at "/" matches every path that no route above has taken.
     app.mount("/", mcp_app)

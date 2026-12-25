@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.catalog import Allergen, Catalog, City
 from app.db import Token, User
-from app.policy import Diet
+from app.policy import Diet, DietProfile
 
 
 def hash_token(token: str) -> str:
@@ -44,6 +44,11 @@ def create_user(
 def find_user(session: Session, token: str) -> User | None:
     row = session.get(Token, hash_token(token))
     return session.get(User, row.user_id) if row else None
+
+
+def diet_profile(user: User) -> DietProfile:
+    # The stored words are passed on as they are: the policy refuses any it does not know.
+    return DietProfile(diet=user.diet, allergens=frozenset(user.allergens))
 
 
 def user_location(user: User, catalog: Catalog) -> tuple[float, float]:

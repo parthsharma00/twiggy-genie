@@ -1,9 +1,11 @@
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from support import run_server
+from support import FakeClock, run_server
 
 from app.main import create_app
 from app.settings import Settings
@@ -21,10 +23,24 @@ def settings(tmp_path: Path) -> Settings:
 
 
 @pytest.fixture
-def api(settings: Settings) -> Iterator[TestClient]:
-    """The app without a network, for REST tests."""
-    with TestClient(create_app(settings)) as client:
-        yield client
+def clock() -> FakeClock:
+    return FakeClock()
+
+
+@pytest.fixture
+def make_api(
+    settings: Settings, clock: FakeClock
+) -> Iterator[Callable[..., TestClient]]:
+    """Build the app without a network, with changed settings: make_api(enforce_hours=True)."""
+    with ExitStack() as stack:
+        yield lambda **changes: stack.enter_context(
+            TestClient(create_app(replace(settings, **changes), clock))
+        )
+
+
+@pytest.fixture
+def api(make_api: Callable[..., TestClient]) -> TestClient:
+    return make_api()
 
 
 @pytest.fixture(scope="session")

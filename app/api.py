@@ -134,8 +134,8 @@ async def _show_validation_error(
 # --- Routes ---
 
 
-def add_api(app: FastAPI, sessions: sessionmaker[Session], catalog: Catalog) -> None:
-    app.add_exception_handler(RequestValidationError, _show_validation_error)
+def make_login(sessions: sessionmaker[Session]) -> tuple[Any, Any]:
+    """The two argument types routes use: a database session, and the user the bearer token belongs to."""
     bearer = (
         HTTPBearer()
     )  # answers 401 with `WWW-Authenticate: Bearer` if there is no token
@@ -155,7 +155,11 @@ def add_api(app: FastAPI, sessions: sessionmaker[Session], catalog: Catalog) -> 
             raise bearer.make_not_authenticated_error()
         return user
 
-    CurrentUser = Annotated[User, Depends(current_user)]
+    return DbSession, Annotated[User, Depends(current_user)]
+
+
+def add_api(app: FastAPI, catalog: Catalog, DbSession: Any, CurrentUser: Any) -> None:
+    app.add_exception_handler(RequestValidationError, _show_validation_error)
 
     @app.post("/api/eval/token")
     def create_eval_token(
