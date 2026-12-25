@@ -215,6 +215,11 @@ CLAIMS = [
     "Visit http://example.com to pay.",
     "There are no filling dishes available right now.",
     "No restaurants here have that.",
+    # It made these up: no menu has them.
+    "Sure! Here are some ideas: - Grilled Salmon - Margherita Pizza - Vegetable Paella",
+    "How about trying a hearty bowl of soup or a cup of tea?",
+    "I recommend the lasagne.",
+    "You could try sushi.",
 ]
 
 

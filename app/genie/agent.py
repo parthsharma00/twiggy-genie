@@ -68,7 +68,9 @@ TOOLS = [
 _NOT_ITS_BUSINESS = re.compile(
     r"\d|₹|\b(rs|rupees?|prices?|costs?|free|safe\w*|allerg\w*|clos\w+|shut\w*|open\w*|approv\w+|plac(?:e|ed|ing)"
     rf"|{'|'.join(ALLERGEN_WORDS)}|vegan|veg|vegetarian|eggetarian|jain|halal|contain\w*|healthy"
-    r"|order\w*|confirm\w*|address\w*|budget\w*|guarante\w+|deliver\w*|cancel\w*|pay\w*|availab\w*|unavailab\w*|sold|restaurants?|https?|www)\b",
+    r"|order\w*|confirm\w*|address\w*|budget\w*|guarante\w+|deliver\w*|cancel\w*|pay\w*|availab\w*|unavailab\w*|sold|restaurants?|https?|www)\b"
+    # It once suggested salmon and pizza, which nobody here sells. Only code offers dishes.
+    r"|\b(here are|how about|try|trying|recommend\w*|suggest\w*|options?|menus?|popular|ideas?)\b| - ",
     re.IGNORECASE,
 )
 
