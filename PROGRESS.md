@@ -1,9 +1,9 @@
 # Progress
 
-**Now:** M5 done except my own checks: an order in an incognito window (M5-03) and one from MCP Inspector (M3-08). M6 has started.
+**Now:** M6 written: evals, README, ARCHITECTURE.md. Open in M5 and M6: my own checks and answers, all in TODO.md.
 **Live:** https://twiggy-genie-omsu.onrender.com (Render and Neon, Singapore). A push does not deploy it: use Manual Deploy, "Deploy latest commit",
 in the Render dashboard, and check the commit shown as Live before testing.
-**Next:** M6, and my own list in TODO.md. **Gemini is not yet tested on the live site.** Its first key check failed with HTTP 400.
+**Next:** Manual Deploy of the M6 fixes and the live checks, then my own list in TODO.md. **Gemini is not yet tested on the live site.** Its first key check failed with HTTP 400.
 **Open:** everything in TODO.md, including the questions in WALKTHROUGH_QUESTIONS.md.
 
 ## Machine
@@ -80,3 +80,13 @@ Check: `.venv/Scripts/python scripts/check_live.py https://twiggy-genie-omsu.onr
 - With the local model, `--model` passes too: `qwen3:8b` itself chose the dish for all 8 injected restaurants.
 - **Gemini is not yet tested on the live site.** Genie answers there with its rules until a key works.
 - The keep-awake ping is decided (08:00 to 02:00 IST) but not set up.
+
+### M6: evals and documents (2026-12-25)
+Run: `.venv/Scripts/python -m evals.run --trials 3` (add `--model` with `OLLAMA_MODEL=qwen3:8b`). Report: `evals/RESULTS.md`
+- `evals/checkers.py` scores a conversation with code: the cart, the orders, the events and the text. It reads the raw data, not my policy.
+- `evals/run.py` makes a new user for each trial, talks to the real chat over HTTP, says yes when asked, and writes the report and the README table.
+- Results now, with 3 trials each: the 40 sample intents 100% with the rules and with `qwen3:8b`; 88% if impossible intents are scored as written.
+- Results of 55 requests in fresh words, the first time: 67% and 56% with the rules, 70% and 64% with the model. This is the honest number.
+- `tests/mcp/test_random_shopping.py` calls the MCP tools in random order and checks that no rule breaks.
+- A clean clone installs, starts and passes with the README steps.
+- Still open: Hypothesis (needs my yes), gitleaks, my part of AI_USAGE.md, and the live checks of this version after a Manual Deploy.

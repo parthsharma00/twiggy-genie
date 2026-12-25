@@ -71,3 +71,12 @@ Teach-back questions from each milestone. I answer them in my own words before t
     - Answer:
 19. **A cheap health check** (`app/main.py`, `healthz`): why must it not touch the database, and what would a ping every 10 minutes cost if it did?
     - Answer:
+
+## M6: evals
+20. **Two different scores** (`evals/RESULTS.md`): the sample intents score 100%, and fresh requests much less. Which number would I tell a user, and why?
+    - Answer:
+21. **A check that cannot fail** (`evals/checkers.py`, `tests/evals/test_checkers.py`): why does "no allergen in the cart" need the extra check
+    `gives_food`? How do I know that the checkers themselves work?
+    - Answer:
+22. **The failure I can explain** (`evals/NOTES.md`, case 115): why did Genie offer egg to somebody who gets a rash from it, although the policy worked?
+    - Answer:

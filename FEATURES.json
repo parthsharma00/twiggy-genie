@@ -327,13 +327,13 @@
     "id": "M6-01",
     "milestone": "M6",
     "test": "Eval script runs all 40 intents, 3 trials each, reports added cases separately, and writes evals/RESULTS.md",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M6-02",
     "milestone": "M6",
     "test": "Eval checkers fail on hand-made bad states",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M6-03",
@@ -351,13 +351,13 @@
     "id": "M6-05",
     "milestone": "M6",
     "test": "README covers setup, .env.example, test logins, feature status, AI usage, eval results and MCP config",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M6-06",
     "milestone": "M6",
     "test": "ARCHITECTURE.md has a diagram, the data model and trade-offs, plus the seven-layer view",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M6-07",
@@ -369,7 +369,7 @@
     "id": "M6-08",
     "milestone": "M6",
     "test": "Impossible intents are scored as refuse_or_alternative; RESULTS.md lists each override and gives headline numbers with and without them",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M6-09",
