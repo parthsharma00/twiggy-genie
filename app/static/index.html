@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fff1de">
   <title>Twiggy Genie</title>
   <meta name="description" content="Order food by chat. Nothing is placed until you say yes.">
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
@@ -10,8 +11,19 @@
   <script src="/static/app.js" defer></script>
 </head>
 <body>
+  <!-- One set of drawn icons, used by the script. -->
+  <svg width="0" height="0" class="hidden" aria-hidden="true">
+    <symbol id="i-bowl" viewBox="0 0 24 24"><path d="M3 12h18a9 9 0 0 1-18 0Zm6-3c0-1.6 1.6-1.6 1.6-3.2M14 9c0-1.6 1.6-1.6 1.6-3.2"/></symbol>
+    <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2ZM9.5 8.5h5m-5 4h5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-pot" viewBox="0 0 24 24"><path d="M5 10h14v7a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3Zm0 3H2.5M19 13h2.5M4 10h16M10 6.5h4"/></symbol>
+    <symbol id="i-ride" viewBox="0 0 24 24"><path d="M9 17h6.5l2-8.5H14M3.5 13H9l1.5 4M3.5 9.5H9V13"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="18" cy="17.5" r="2.5"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="m3.5 11.5 8.5-7 8.5 7M6 9.5V20h12V9.5M10 20v-5.5h4V20"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4 2.8 20h18.4ZM12 10v4.5m0 2.7v.1"/></symbol>
+  </svg>
+
   <header>
-    <h1>Twiggy Genie</h1>
+    <h1><img src="/static/icon.svg" alt="" width="34" height="34"> Twiggy Genie</h1>
     <p id="who" hidden></p>
     <div id="menu" hidden>
       <button type="button" id="new-chat" class="quiet">New chat</button>
@@ -21,8 +33,17 @@
 
   <main id="start">
     <form id="start-form">
-      <h2>What can you eat?</h2>
-      <p>Genie only offers dishes that fit these answers, and orders nothing until you say yes.</p>
+      <svg class="bowl" viewBox="0 0 96 84" aria-hidden="true">
+        <path class="steam" d="M34 30c0-7 6-7 6-14"/>
+        <path class="steam" d="M47 28c0-8 6-8 6-16"/>
+        <path class="steam" d="M60 30c0-7 6-7 6-14"/>
+        <path class="rice" d="M22 42c4-9 14-10 18-8 6-5 16-3 19 1 7-1 13 2 15 7Z"/>
+        <path class="dish" d="M10 42h76c0 19-15 32-28 34H38C25 74 10 61 10 42Z"/>
+      </svg>
+      <div>
+        <h2>Hungry? Let's find you something good.</h2>
+        <p>Tell Genie what you can eat. You will only see dishes that fit, and nothing is ordered until you say yes.</p>
+      </div>
       <div class="row">
         <label>City
           <select name="city">
@@ -42,20 +63,20 @@
       </div>
       <fieldset>
         <legend>Allergies</legend>
-        <label><input type="checkbox" name="allergens" value="dairy"> Dairy</label>
-        <label><input type="checkbox" name="allergens" value="gluten"> Gluten</label>
-        <label><input type="checkbox" name="allergens" value="soy"> Soy</label>
-        <label><input type="checkbox" name="allergens" value="peanut"> Peanut</label>
-        <label><input type="checkbox" name="allergens" value="tree_nut"> Tree nut</label>
-        <label><input type="checkbox" name="allergens" value="egg"> Egg</label>
-        <label><input type="checkbox" name="allergens" value="shellfish"> Shellfish</label>
+        <label><input type="checkbox" name="allergens" value="dairy"><span>Dairy</span></label>
+        <label><input type="checkbox" name="allergens" value="gluten"><span>Gluten</span></label>
+        <label><input type="checkbox" name="allergens" value="soy"><span>Soy</span></label>
+        <label><input type="checkbox" name="allergens" value="peanut"><span>Peanut</span></label>
+        <label><input type="checkbox" name="allergens" value="tree_nut"><span>Tree nut</span></label>
+        <label><input type="checkbox" name="allergens" value="egg"><span>Egg</span></label>
+        <label><input type="checkbox" name="allergens" value="shellfish"><span>Shellfish</span></label>
       </fieldset>
       <button type="submit" class="main">Start ordering</button>
+      <p id="start-error" class="error" role="alert"></p>
       <details>
         <summary>Use an existing token</summary>
         <label>Token <input name="token" autocomplete="off" spellcheck="false"></label>
       </details>
-      <p id="start-error" class="error" role="alert"></p>
     </form>
   </main>
 
