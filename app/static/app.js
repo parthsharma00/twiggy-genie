@@ -260,13 +260,15 @@ function drawOrder() {
   });
 }
 
-/** An order moves on by itself, so look again now and then. Not while Genie answers. */
+let followed = null; // the open live stream, if any: see tracking.js
+
+/** An order moves on by itself, so look again now and then. Not while Genie answers or a stream is open. */
 async function followOrder() {
-  if (!token || busy || document.hidden || !order || over(order.status)) return;
+  if (followed || !token || busy || document.hidden || !order || over(order.status)) return;
   const owner = token;
   try {
     const [latest] = await get("/api/orders");
-    if (owner !== token || busy) return;
+    if (followed || owner !== token || busy) return;
     order = latest || null;
     drawOrder();
   } catch {

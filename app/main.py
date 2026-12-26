@@ -20,6 +20,7 @@ from app.mcp_server import create_mcp_server
 from app.settings import Settings
 from app.shop import Shop, utc_now
 from app.shop_api import add_shop_api
+from app.tracking import add_tracking_api
 
 
 def create_app(settings: Settings, clock: Callable[[], datetime] = utc_now) -> FastAPI:
@@ -68,6 +69,7 @@ def create_app(settings: Settings, clock: Callable[[], datetime] = utc_now) -> F
     login = make_login(sessions)
     add_api(app, catalog, *login)
     add_shop_api(app, shop, *login)
+    add_tracking_api(app, shop, sessions, *login)
     app.state.shop, app.state.sessions = shop, sessions  # for tests
     app.state.genie = Genie(
         shop,
