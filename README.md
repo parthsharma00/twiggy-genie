@@ -126,6 +126,8 @@ The evals write `evals/RESULTS.md` and the results table below again. With `--mo
   If it happens to you, reload the page: the server finishes and saves a message even if the connection is lost.
 - **A remembered dislike cannot be forgotten.** There is no command for it; only a new test user starts clean. It can also be stricter than expected: the menu
   data has no "paneer" label, so "I hate paneer" leaves out all dairy, in later chats too.
+- **"No fish, paneer please" also leaves out dairy.** After "no", foods with only a comma between them are read as one list. That is wrong here, but on the safe side.
+  "No fish, but I want paneer" works.
 - **Cold start:** the server sleeps after 15 idle minutes. The first request then took 23 and 28 seconds in two tests. Later ones are fast.
 - **Over MCP, the server cannot know that a person said yes.** It sees only that the client called `place_order` with a valid confirmation. In the chat,
   Genie waits for the person's own yes.

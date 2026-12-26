@@ -93,3 +93,6 @@ Teach-back questions from each milestone. I answer them in my own words before t
     - Answer:
 27. **The memory of dislikes** (`app/genie/memory.py`): why can "I love peanuts" never undo a peanut allergy? Why is the memory applied only once per chat?
     - Answer:
+28. **Messages that are not about a dish** (`app/genie/front.py`): why does "cancel the kathi roll order" never reach the dish search, and why are the limits
+    in a message still read before that?
+    - Answer:

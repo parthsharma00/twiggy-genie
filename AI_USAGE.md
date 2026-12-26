@@ -58,6 +58,7 @@ An honest record: where AI helped, where I checked it, and where I did not use i
 | 2026-12-26 | The live site at `0ea7f84`: restart, full and Gemini checks, and an order through the page, run by Claude Code | All safety checks pass. No 429 with 8 quick messages. Gemini chose 11 of 14 dishes |
 | 2026-12-26 | Live tracking and the memory of dislikes, by tests run by Claude Code: failing first, then passing, and once in a browser | All pass. Not yet checked on the live site |
 | 2026-12-26 | gitleaks 8.30.1 over all history, run by Claude Code | Nothing found |
+| 2026-12-26 | The fixes for two outside testers, by tests run by Claude Code: failing first, then passing. The page also in a browser | All 1,666 tests pass, and the evals without a model score as before. Not yet checked on the live site or with Gemini |
 
 ## Where I did not use AI
 

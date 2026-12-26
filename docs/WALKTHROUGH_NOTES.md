@@ -3,7 +3,7 @@
 These are pointers to code and facts, not answers.
 The answers to `WALKTHROUGH_QUESTIONS.md` are the student's own work, in the student's own words.
 
-Line numbers are from 26 December, after live tracking and the memory were added. If a line has moved, search for the name. "D32" means number 32 in [DECISIONS.md](../DECISIONS.md).
+Line numbers are from 26 December, after the fixes for the outside testers. If a line has moved, search for the name. "D32" means number 32 in [DECISIONS.md](../DECISIONS.md).
 
 ## M0: scaffold and MCP spike
 
@@ -76,7 +76,7 @@ Note: with the real data, such a dish is stopped earlier. `load_catalog` refuses
 ### 5. Only tighten
 Open:
 1. [app/policy.py:88](../app/policy.py) `add_restrictions`
-2. [app/genie/reader.py:284](../app/genie/reader.py) `Reader._read_diet`
+2. [app/genie/reader.py:385](../app/genie/reader.py) `Reader._read_diet`
 3. [app/api.py:184](../app/api.py) `patch_profile`
 
 Test: [tests/unit/test_policy.py:144](../tests/unit/test_policy.py) `test_a_message_can_add_restrictions_but_never_remove_them`
@@ -239,7 +239,7 @@ Note: the test suite runs on SQLite only. The proof for Postgres is the live che
 
 ### 15. What the model decides
 Open:
-1. [app/genie/gateway.py:440](../app/genie/gateway.py) `Turn._pick`
+1. [app/genie/gateway.py:543](../app/genie/gateway.py) `Turn._pick`
 2. [app/genie/agent.py:43](../app/genie/agent.py) `TOOLS`
 3. [app/genie/agent.py:145](../app/genie/agent.py) `Agent._call`
 
@@ -257,9 +257,9 @@ Note: the model's text used to be filtered (D55). Now it is never shown, and cod
 
 ### 16. One yes, one question
 Open:
-1. [app/genie/gateway.py:174](../app/genie/gateway.py) `Turn._handle`, the `reply_to` check
-2. [app/genie/gateway.py:247](../app/genie/gateway.py) `Turn._answer`
-3. [app/genie/gateway.py:850](../app/genie/gateway.py) `Turn._ask_next_or_place`
+1. [app/genie/gateway.py:186](../app/genie/gateway.py) `Turn._handle`, the `reply_to` check
+2. [app/genie/gateway.py:283](../app/genie/gateway.py) `Turn._answer`
+3. [app/genie/gateway.py:999](../app/genie/gateway.py) `Turn._ask_next_or_place`
 
 Test: [tests/genie/test_confirmation.py:125](../tests/genie/test_confirmation.py) `test_over_budget_and_above_2000_are_two_more_questions`, [tests/genie/test_confirmation.py:137](../tests/genie/test_confirmation.py) `test_a_double_click_does_not_answer_the_next_question`
 
@@ -412,7 +412,7 @@ Note: the reason `gemini: pacing` is in the `status` event (D70), but `app.js` d
 Open:
 1. [app/static/app.js:87](../app/static/app.js) `arrive`
 2. [app/static/app.js:121](../app/static/app.js) `add`
-3. [app/static/style.css:226](../app/static/style.css) `.arrive`, and [app/static/style.css:437](../app/static/style.css) `@keyframes rise`
+3. [app/static/style.css:226](../app/static/style.css) `.arrive`, and [app/static/style.css:438](../app/static/style.css) `@keyframes rise`
 
 Test: none for movement. [tests/genie/test_chat_api.py:175](../tests/genie/test_chat_api.py) `test_the_page` checks headers, files and unsafe code, not animation
 
@@ -428,7 +428,7 @@ Your answer must cover:
 Open:
 1. [app/tracking.py:27](../app/tracking.py) `first_look`
 2. [app/tracking.py:42](../app/tracking.py) `order_events`
-3. [app/static/tracking.js:23](../app/static/tracking.js) `checkStream`
+3. [app/static/tracking.js:24](../app/static/tracking.js) `checkStream`
 
 Test: [tests/api/test_tracking.py:142](../tests/api/test_tracking.py) `test_another_users_order_looks_like_it_does_not_exist`, [tests/api/test_tracking.py:109](../tests/api/test_tracking.py) `test_no_connection_is_held_and_the_loop_is_not_blocked`
 
@@ -442,9 +442,9 @@ Your answer must cover:
 
 ### 27. The memory of dislikes
 Open:
-1. [app/genie/gateway.py:194](../app/genie/gateway.py) the marked hook in `Turn._handle`
+1. [app/genie/gateway.py:206](../app/genie/gateway.py) the marked hook in `Turn._handle`
 2. [app/genie/memory.py:60](../app/genie/memory.py) `recall`
-3. [app/genie/memory.py:114](../app/genie/memory.py) `_add`
+3. [app/genie/memory.py:125](../app/genie/memory.py) `_add`
 
 Test: [tests/genie/test_memory.py:200](../tests/genie/test_memory.py) `test_a_remembered_preference_cannot_override_a_guardrail`, [tests/genie/test_memory.py:273](../tests/genie/test_memory.py) `test_the_hook_only_adds_restrictions`
 
@@ -455,3 +455,17 @@ Your answer must cover:
 - a dish asked for again, compared with an allergen (D76)
 - how the same chat is recognised: number of lines and a hash
 - the two known limits: forgetting, and paneer
+
+### 28. Messages that are not about a dish
+Open:
+1. [app/genie/front.py:51](../app/genie/front.py) `read_order_request`
+2. [app/genie/gateway.py:1061](../app/genie/gateway.py) `Turn._about_orders`
+3. [app/genie/gateway.py:713](../app/genie/gateway.py) `Turn._answer_question`
+
+Test: [tests/genie/test_order_requests.py:34](../tests/genie/test_order_requests.py) `test_cancel_asks_first_and_never_touches_the_cart`
+
+Your answer must cover:
+- what is read first, and only then this: the limits, so that an allergy in the same message still counts
+- which order "cancel the kathi roll order" means, and what happens when there is none with that name
+- what "cancel that" does with a placed order, with only a cart, and with neither (D77)
+- why a question can never add a dish (D78)

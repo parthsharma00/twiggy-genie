@@ -8,7 +8,7 @@ Only I can do these. Work from top to bottom. **Submit before 23:59 IST.** Delet
 - [x] **Gemini key.** It works.
 - [x] **Manual Deploy** of the fix for invented dishes, and the look in the Render log: both failures were 429, too many calls.
 - [x] **Manual Deploy** of the retry, the limit for Gemini, and the new look of the page.
-- [ ] **Manual Deploy** of live tracking and the memory of dislikes. Render: Manual Deploy, Deploy latest commit. `/healthz` must then show the newest commit on GitHub.
+- [ ] **Manual Deploy** of live tracking, the memory of dislikes and the fixes for the two testers. Render: Manual Deploy, Deploy latest commit. `/healthz` must then show the newest commit on GitHub.
 - [ ] **Tell Claude "deployed".** Claude then runs the live, restart and model checks on it.
 - [ ] **See the real free limit** in Google AI Studio (https://aistudio.google.com/rate-limit) for `gemini-3.5-flash-lite`, and tell Claude the numbers per minute and
   per day. Genie allows itself 12 a minute, which is a guess.
@@ -25,7 +25,7 @@ Only I can do these. Work from top to bottom. **Submit before 23:59 IST.** Delet
   `get_menu`, `add_to_cart`, `preview_order`, then `place_order` with the confirmation id, and `track_order` with the order id.
 
 ## 3. Writing, in my own words
-- [ ] **Walkthrough answers:** all 27 questions in WALKTHROUGH_QUESTIONS.md. `docs/WALKTHROUGH_NOTES.md` says where to look for each. This is the longest step.
+- [ ] **Walkthrough answers:** all 28 questions in WALKTHROUGH_QUESTIONS.md. `docs/WALKTHROUGH_NOTES.md` says where to look for each. This is the longest step.
 - [ ] **README, AI usage:** two lines marked `TODO (Parth)`.
 - [ ] **AI_USAGE.md:** which AI chat I used for the first research, whether its description is right, and "Where I did not use AI".
 - [ ] **`.env.example`:** it must name the variables listed in `docs/DEPLOY.md`, without values. Claude may not open this file.

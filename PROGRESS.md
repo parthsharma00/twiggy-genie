@@ -143,3 +143,12 @@ Check: `.venv/Scripts/python scripts/check_live.py https://twiggy-genie-omsu.onr
   tested over a new chat: diet, allergies and budget are never looser than without a memory.
 - Built by parallel agents in their own worktrees, merged one at a time with the full suite after each: 1,501 tests pass. Policy, cart, orders and the 8 MCP tools
   are unchanged. **Not yet live.**
+
+### Fixes for two outside testers (2026-12-26)
+- They found no broken diet, allergy, budget or consent rule. The problems were messages that Genie misunderstood, and what the chat and the page remembered.
+- `app/genie/front.py` is new: plain patterns for cancel, track, restaurants, secrets and questions. The gateway asks it after the limits are read and before any dish search.
+- `reader.py` now keeps numbers of restaurants and prices away from the quantity, knows cities that are not served, and reads "do not suggest X" as "no X".
+- The page has a card for every live order, empties the cart for a new chat, and shows only the real total.
+- One commit per fix, each with a test that failed first. 1,666 tests pass, and the evals without a model score the same as before. Policy, restrictions, cart, orders,
+  the MCP tools and the code that places an order are unchanged. **Not yet live.**
+- Not fixed: "no fish, paneer please" still leaves out dairy, because the allergy code reads it as a list. That code is frozen, and the mistake is on the safe side.

@@ -74,6 +74,7 @@ The other files:
 | `app/shop.py`, `app/cart.py`, `app/orders.py` | The shop functions that REST, MCP and Genie share |
 | `app/hours.py`, `app/eta.py`, `app/errors.py` | Opening hours, delivery time, and every error code with its hint |
 | `app/genie/reader.py`, `app/genie/state.py`, `app/genie/trace.py` | Read a message, keep the chat in the database, and write the optional trace file |
+| `app/genie/front.py` | Recognises messages that are not about a dish, such as cancel, track and questions, before any dish search |
 | `app/genie/memory.py` | Remembers lasting dislikes, and adds them to the first message of a new chat |
 | `app/tracking.py` | Sends one order as a stream of events until it is delivered or cancelled |
 | `app/db.py` | The tables below. `memories` is in `app/genie/memory.py` |
