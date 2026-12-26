@@ -89,6 +89,17 @@ def recall(
     return message
 
 
+def remembered(reader: Reader, said: Message, message: Message) -> set[str]:
+    """What is kept for later chats: just said to be lasting, or added by `recall` to what was said."""
+    kept = _lasting_dislikes(said.text, reader) or Message(text="")
+    return {
+        *kept.allergens,
+        *kept.avoid,
+        *(message.allergens - said.allergens),
+        *(words for words in message.avoid if words not in said.avoid),
+    }
+
+
 def _lasting_dislikes(text: str, reader: Reader) -> Message | None:
     """What the user says they never like, or None. Only known food words are kept."""
     text = text.lower().replace("’", "'")

@@ -7,7 +7,7 @@ question comes from here.
 import logging
 import re
 import secrets
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import replace
 from datetime import datetime
 from typing import Any
@@ -35,7 +35,7 @@ from app.genie.front import (
     read_topic,
 )
 from app.genie.llm import Models
-from app.genie.memory import recall
+from app.genie.memory import recall, remembered
 from app.genie.reader import ANY_FOOD, SPICY, Message, Reader, Wish
 from app.genie.restrictions import CUISINES
 from app.genie.state import ChatState, Line, Option, Question, Stage, claim, load, save
@@ -205,9 +205,11 @@ class Turn:
             message = self._name_the_allergy(message)
         # HOOK: preference memory (G2). It can only add restrictions to the message.
         genie, history = self.genie, self.state.history
+        said = message
         message = recall(genie.sessions, genie.reader, self.user_id, history, message)
+        kept = remembered(genie.reader, said, message)  # only for how it is worded
         # END HOOK
-        changed = self._add_limits(message)
+        changed = self._add_limits(message, kept)
         if message.unclear_allergy:
             self.state.edit = message
             self._ask("allergy", "What are you allergic to? I will leave it out.")
@@ -353,7 +355,7 @@ class Turn:
 
     # --- Limits the user states in chat ---
 
-    def _add_limits(self, message: Message) -> bool:
+    def _add_limits(self, message: Message, kept: Collection[str] = ()) -> bool:
         """Remember new limits, and take out whatever they rule out. True if there were any."""
         state = self.state
         with self.genie.sessions() as session:
@@ -375,10 +377,16 @@ class Turn:
         state.avoid += avoid
         state.unchecked += unchecked
 
-        added = [_plain(allergen) for allergen in sorted(new.allergens - old.allergens)]
-        added += [_food(words) for words in avoid if words not in unchecked]
-        if added:
-            self._say(f"For the rest of this chat I will leave out {_join(added)}.")
+        added = {a: _plain(a) for a in sorted(new.allergens - old.allergens)}
+        added |= {words: _food(words) for words in avoid if words not in unchecked}
+        lasting = [food for key, food in added.items() if key in kept]
+        for_now = [food for key, food in added.items() if key not in kept]
+        if lasting:
+            self._say(
+                f"I will remember to leave out {_join(lasting)}, also in later chats."
+            )
+        if for_now:
+            self._say(f"For the rest of this chat I will leave out {_join(for_now)}.")
         if new.diet != old.diet:
             self._say(f"For the rest of this chat I will keep to {new.diet} food.")
         spicy = any(wish.min_spice >= SPICY for wish in message.wishes)
