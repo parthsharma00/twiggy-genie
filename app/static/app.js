@@ -368,9 +368,11 @@ async function send(text, replyTo) {
         cart = data;
         preview = null; // it was for the old cart
         drawTicket();
+        drawOrder();
       } else if (name === "preview") {
         preview = data;
         drawTicket();
+        drawOrder();
       } else if (data.state === "thinking") {
         setBusyText(answer, "Thinking about the best dish");
       } else if (data.state === "error") {
@@ -394,8 +396,11 @@ async function send(text, replyTo) {
   } finally {
     busy = false;
     draw();
-    const news = preview ? $("ticket") : placed && $("order");
-    if (news) news.scrollIntoView({ block: "nearest" }); // on a phone it is below the chat
+    // The newest message first, and then what needs an answer. On a phone that is below the chat.
+    const panel = preview ? $("ticket") : placed && $("order");
+    for (const news of [$("messages").lastElementChild, $("answers").lastElementChild, panel]) {
+      if (news) news.scrollIntoView({ block: "nearest" });
+    }
   }
 }
 

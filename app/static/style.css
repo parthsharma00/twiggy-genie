@@ -418,7 +418,7 @@ aside details { padding: 4px 20px; animation-delay: .16s; }
   #messages li { max-width: 90%; scroll-margin: 90px; }
   #messages .genie { background: var(--card); }
   aside { order: 3; height: auto; min-height: 0; overflow: visible; margin: 0; padding: 0; }
-  #ticket, #order { scroll-margin: 96px; }
+  #ticket, #order, #answers button { scroll-margin: 96px; }
   #answers { order: 2; padding: 0; }
   .small { order: 4; margin: 0; }
   #say {
