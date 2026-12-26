@@ -521,7 +521,8 @@ $("say").addEventListener("submit", (event) => {
 
 $("new-chat").addEventListener("click", async () => {
   try {
-    await api("DELETE", "/api/chat");
+    await api("DELETE", "/api/chat"); // refused while Genie is still answering, and then the cart stays
+    await api("DELETE", "/api/cart");
     await open();
   } catch (error) {
     addMessage("failed", error.message);

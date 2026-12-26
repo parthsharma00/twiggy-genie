@@ -103,7 +103,7 @@ class Genie:
         )
 
     def reset(self, user_id: str) -> None:
-        """Start a new chat: forgets the messages and the limits said in chat. The cart stays."""
+        """Start a new chat: forgets the messages and the limits said in chat. The page empties the cart too."""
         with self.sessions() as session:
             _, until = claim(session, user_id, self.shop.now())
             save(session, user_id, ChatState(), until)
@@ -547,6 +547,10 @@ class Turn:
             )
             return
 
+        if cart.lines and not replace_cart and len(self.state.history) == 1:
+            # A new chat, but the cart is from before, or from another app.
+            had = _join([f"{line.qty} x {line.name}" for line in cart.lines])
+            self._say(f"Your cart already had {had}.")
         self._cart_changed()
         self.state.last_items = []
         for (dish_id, qty), dish in zip(items, dishes, strict=True):
