@@ -20,7 +20,8 @@ let token = localStorage.getItem(KEY);
 let question = null; // what Genie is waiting for
 let preview = null; // the ticket to confirm
 let cart = null;
-let order = null; // the latest order
+let orders = []; // all of them, the latest first
+let order = null; // the one to follow live: the latest that is on its way, or else the latest
 let allergens = []; // from the profile
 let avoided = []; // allergens and foods to leave out, in words
 let busy = false;
@@ -223,27 +224,52 @@ const STAGES = [
 ];
 const over = (status) => status === "DELIVERED" || status === "CANCELLED";
 
-/** The latest order. Its elements stay, so that the line can move on from where it was. */
+function setOrders(list) {
+  orders = list;
+  order = orders.find(({ status }) => !over(status)) || orders[0] || null;
+}
+
+/** News about one order. The others stay as they are. */
+function orderMoved(news) {
+  setOrders(orders.map((old) => (old.order_id === news.order_id ? news : old)));
+  drawOrder();
+}
+
+/** A card for every order on its way, and for the latest one when it is over and nothing is in the cart. */
 function drawOrder() {
   const panel = $("order");
   const cartFilled = Boolean((preview || cart)?.lines.length);
-  panel.hidden = !order || (cartFilled && over(order.status));
-  if (panel.hidden) return;
-  if (panel.dataset.id !== order.order_id) {
-    panel.dataset.id = order.order_id;
-    const track = make("ol", undefined, "track");
-    track.append(make("li", undefined, "fill"));
-    track.firstChild.setAttribute("aria-hidden", "true");
-    for (const [, label, name] of STAGES) {
-      const stage = make("li", undefined, "stage");
-      stage.append(icon(name), make("span", label));
-      track.append(stage);
-    }
-    const lines = make("p", order.lines.map((line) => `${line.qty} x ${line.name}`).join(", "));
-    panel.replaceChildren(make("h2"), make("p", undefined, "when"), track, lines);
-    panel.append(make("p", `${order.restaurant_name}, ${rupees(order.total)}`));
-    track.getBoundingClientRect(); // so that the line starts empty and then fills
+  const shown = orders.filter(({ status }, index) => !over(status) || (index === 0 && !cartFilled));
+  panel.hidden = !shown.length;
+  const cards = new Map([...panel.children].map((card) => [card.dataset.id, card]));
+  // Cards stay, so that the line can move on from where it was. Only what changed is moved.
+  for (const [id, card] of cards) if (!shown.some((one) => one.order_id === id)) card.remove();
+  shown.forEach((one, index) => {
+    const card = cards.get(one.order_id) || newOrderCard(one);
+    if (panel.children[index] !== card) panel.insertBefore(card, panel.children[index] || null);
+    if (!cards.has(one.order_id)) card.getBoundingClientRect(); // so that the line starts empty and then fills
+    drawStatus(card, one);
+  });
+}
+
+function newOrderCard(order) {
+  const card = make("section", undefined, "card");
+  card.dataset.id = order.order_id;
+  const track = make("ol", undefined, "track");
+  track.append(make("li", undefined, "fill"));
+  track.firstChild.setAttribute("aria-hidden", "true");
+  for (const [, label, name] of STAGES) {
+    const stage = make("li", undefined, "stage");
+    stage.append(icon(name), make("span", label));
+    track.append(stage);
   }
+  const lines = make("p", order.lines.map((line) => `${line.qty} x ${line.name}`).join(", "));
+  card.append(make("h2"), make("p", undefined, "when"), track, lines);
+  card.append(make("p", `${order.restaurant_name}, ${rupees(order.total)}`));
+  return card;
+}
+
+function drawStatus(panel, order) {
   const status = order.status.toLowerCase().replaceAll("_", " ");
   panel.querySelector("h2").textContent = `Order ${status}`;
   const left = order.minutes_left;
@@ -262,14 +288,15 @@ function drawOrder() {
 
 let followed = null; // the open live stream, if any: see tracking.js
 
-/** An order moves on by itself, so look again now and then. Not while Genie answers or a stream is open. */
+/** Orders move on by themselves, so look again now and then. The live stream follows only one of them. */
 async function followOrder() {
-  if (followed || !token || busy || document.hidden || !order || over(order.status)) return;
+  const live = orders.filter(({ status }) => !over(status)).length;
+  if (!token || busy || document.hidden || live <= (followed ? 1 : 0)) return;
   const owner = token;
   try {
-    const [latest] = await get("/api/orders");
-    if (followed || owner !== token || busy) return;
-    order = latest || null;
+    const latest = await get("/api/orders");
+    if (owner !== token || busy) return;
+    setOrders(latest);
     drawOrder();
   } catch {
     // The next look may work.
@@ -388,9 +415,9 @@ async function send(text, replyTo) {
     }
     if (!finished) throw new Error("The connection was lost.");
     if (!started) answer.remove();
-    const before = order && order.order_id;
-    order = (await get("/api/orders"))[0] || null;
-    placed = Boolean(order) && order.order_id !== before;
+    const before = orders.length;
+    setOrders(await get("/api/orders"));
+    placed = orders.length > before;
   } catch (error) {
     answer.className = "failed";
     answer.textContent = `${error.message} Your cart is as shown.`;
@@ -411,13 +438,13 @@ async function send(text, replyTo) {
 if (matchMedia("(min-width: 801px)").matches) $("trace").open = true; // there is room for it
 
 async function load() {
-  const [chat, newCart, orders, profile] = await Promise.all(
+  const [chat, newCart, allOrders, profile] = await Promise.all(
     ["/api/chat", "/api/cart", "/api/orders", "/api/profile"].map(get),
   );
   question = chat.question;
   preview = chat.preview;
   cart = newCart;
-  order = orders[0] || null;
+  setOrders(allOrders);
   allergens = profile.allergens.map((word) => word.replace("_", " "));
   avoided = [...new Set([...allergens, ...noLimits(chat.limits)])];
   const avoids = profile.allergens.map((word) => `no ${word.replace("_", " ")}`);

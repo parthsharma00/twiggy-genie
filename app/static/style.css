@@ -376,7 +376,8 @@ aside details { padding: 4px 20px; animation-delay: .16s; }
 .actions { display: grid; gap: 10px; margin-top: 16px; }
 .actions button { min-height: 54px; font-size: 1.05rem; }
 
-/* Where the order is */
+/* Where each order is */
+#order .card + .card { margin-top: 14px; }
 .when:empty { display: none; }
 .track { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); margin: 16px -8px 12px; padding: 0; list-style: none; }
 .track::before, .track .fill { content: ""; position: absolute; top: 19px; left: 10%; width: 80%; height: 4px; border-radius: 2px; }

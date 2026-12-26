@@ -1,6 +1,7 @@
 "use strict";
-// Follows the latest order live. Loaded after app.js and uses its names: token, order, busy,
-// followed, over, drawOrder and readEvents. Without this file, app.js asks every 15 seconds.
+// Follows the latest live order. Loaded after app.js and uses its names: token, order, busy,
+// followed, over, orderMoved and readEvents. Without this file, app.js asks every 15 seconds,
+// as it does for any older order that is also on its way.
 
 const RETRY = 15000; // milliseconds to wait after a stream has ended or failed
 const SILENCE = 90000; // the minutes change every minute, so a longer silence is a dead connection
@@ -50,8 +51,7 @@ async function followLive() {
       stream.heard = Date.now();
       // While Genie answers, the chat owns the order, and loads it again when it is done.
       if (busy || !isCurrent(stream)) continue;
-      order = data;
-      drawOrder();
+      orderMoved(data);
     }
   } catch {
     // Closed by us, or the connection was lost. app.js asks until the next stream is open.
