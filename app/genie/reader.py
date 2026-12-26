@@ -176,6 +176,12 @@ def _tidy(text: str) -> str:
     text = re.sub(r"(?:rs\.? ?)?(\d+) ?/-", r"rs \1 ", text)
     text = re.sub(r"(?<=[a-z])-(?=[a-z])", " ", text)
     text = re.sub(r"(?<=[a-z])/(?=[a-z])", " , ", text)
+    # "do not suggest fried food" says "no fried food", which is how the limits are read.
+    text = re.sub(
+        r"\b(?:don't|dont|do not|never) (?:suggest|recommend|show|offer)(?: (?:me|us))?(?: anything)?\b(?! (?:the|my) (?:menu|cart|order))",
+        "no",
+        text,
+    )
     # "bump it up to 4" is about portions, while "keep it up to 300" is a price.
     text = re.sub(
         r"\b(bump|raise|increase|bring) (it|that|this|them) up to\b", r"\1 \2 to", text
