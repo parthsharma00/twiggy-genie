@@ -183,9 +183,10 @@ class Finder:
 
     def _refusals(self, wish: Wish) -> str:
         """Why dishes that match by name were left out."""
-        profile = add_restrictions(
-            diet_profile(self.user), self.shop.chat_diet, self.shop.chat_allergens
-        )
+        own = diet_profile(self.user)
+        profile = add_restrictions(own, self.shop.chat_diet, self.shop.chat_allergens)
+        in_chat = "as you said in this chat"
+        diet_from = in_chat if profile.diet != own.diet else "as in your profile"
         why = set()
         for dish in self.shop.catalog.dishes.values():
             restaurant = self.shop.catalog.restaurants[dish.restaurant_id]
@@ -196,9 +197,14 @@ class Finder:
             reasons = self.shop.policy_reasons(self.user, [], dish, 1, restaurant)
             if ReasonCode.ALLERGEN_CONFLICT in reasons:
                 for allergen in dish.allergens & profile.allergens:
-                    why.add(f"contains {allergen.replace('_', ' ')}")
+                    source = (
+                        "an allergy in your profile"
+                        if allergen in own.allergens
+                        else in_chat
+                    )
+                    why.add(f"contains {allergen.replace('_', ' ')}, {source}")
             if ReasonCode.DIET_VIOLATION in reasons:
-                why.add(f"does not fit a {profile.diet} diet")
+                why.add(f"does not fit a {profile.diet} diet, {diet_from}")
             if reasons == [ReasonCode.RESTAURANT_CLOSED]:
                 why.add("the restaurant is not taking orders")
             if self.is_avoided(dish.name, restaurant.cuisine):
