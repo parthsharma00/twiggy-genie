@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from app.catalog import Allergen, Catalog
 from app.genie.restrictions import CUISINES, SIZES, RestrictionReader
-from app.policy import ALLERGEN_WORDS, Diet
+from app.policy import ALLERGEN_WORDS, MAX_QTY, Diet
 
 
 def _words(text: str) -> list[str]:
@@ -60,6 +60,7 @@ class Message(BaseModel):
     unknown: list[str] = []  # words that no menu has
     not_spicy: bool = False
     unclear_allergy: bool = False  # they have one, but did not say to what
+    restaurant_numbers: list[int] = []  # "restaurants 23, 41 and 77"
     about: bool = False  # "tell me about", "what is": a question for the model
 
 
@@ -88,6 +89,11 @@ _PROFILE = (
     r" (?:the |my )?(?:delivery )?(?:address|budget|diet|allerg\w+|city|profile|location)"
     r"|(?:my|the) (?:delivery )?address (?:is|should be)"
     r"|deliver (?:it |this |the order )?to(?! (?:me|us|my|home)\b)"
+)
+_PRICE_WORDS = set(
+    _words(
+        "under within below rs inr upto cheaper around approx roughly between range spicy"
+    )
 )
 _DIETS = ["vegetarian", "eggetarian", "vegan", "jain", "nonvegetarian"]
 
@@ -119,6 +125,13 @@ _FILLER = set(
 )
 
 
+_DEVANAGARI = {ord("०") + digit: str(digit) for digit in range(10)}
+_HIGH = 50  # a bare number from here on is a price, unless a dish follows it
+_NOT_A_PRICE = (  # "make it 300" and "for 300 people" are about how many
+    r"(?<!it )(?<!to )(?<!them )(?<!that )(?<!order )(?<!want )(?<!need )(?<!get )(?<!add )"
+)
+
+
 class _Rest:
     """The part of the message not understood yet. `take` cuts a match out, so nothing is read twice."""
 
@@ -138,7 +151,9 @@ def _number(text: str) -> int:
 
 def _tidy(text: str) -> str:
     text = text.lower().replace("’", "'").replace("‘", "'").replace("₹", " rs ")
+    text = re.sub("रुपये|रुपए|रुपया|रूपये|रु[.]?", " rs ", text.translate(_DEVANAGARI))
     text = re.sub(r"(?<=\d),(?=\d{3})", "", text)
+    text = re.sub(r"(?:rs\.? ?)?(\d+) ?/-", r"rs \1 ", text)
     text = re.sub(r"(?<=[a-z])-(?=[a-z])", " ", text)
     text = re.sub(r"(?<=[a-z])/(?=[a-z])", " , ", text)
     # "bump it up to 4" is about portions, while "keep it up to 300" is a price.
@@ -154,6 +169,8 @@ class Reader:
         self.dish_words = {w for name in names for w in re.findall("[a-z]+", name)}
         self.dish_words -= {"veg"}  # a kind of food, handled with the diet
         restaurants = {r.name.lower() for r in catalog.restaurants.values()}
+        # Every restaurant has its own number: "Dosa Junction 7".
+        self.by_number = {int(name.rsplit(" ", 1)[1]): name for name in restaurants}
         first_parts = {re.sub(r" \d+$", "", name) for name in restaurants}
         # Any number may follow, so that a restaurant that does not exist is still seen as one.
         self.restrictions = RestrictionReader(
@@ -180,12 +197,15 @@ class Reader:
         if rest.take(_PROFILE):
             message.action = "profile"
         restaurant = rest.take(self.restaurant)
+        named = restaurant[0] if restaurant else self._read_other_name(rest, message)
         asks_contents = _asks_contents(clean)
         if not asks_contents:
             self._read_restrictions(rest, message)
         self._read_lowest_price(rest, message, clean)
+        _read_price_range(rest)
         shared = self._read_limits(rest)
-        shared.restaurant = restaurant[0] if restaurant else None
+        _read_bare_price(rest, shared)
+        shared.restaurant = named
         if message.not_spicy:
             shared.min_spice, shared.max_spice = 0, SPICY - 1
         rest.text = _spell_diets(rest.text)
@@ -210,6 +230,48 @@ class Reader:
         rest = _Rest(_tidy(text))
         restaurant = rest.take(self.restaurant)
         return restaurant[0] if restaurant else None, self._dish_words(rest.text)
+
+    def _read_other_name(self, rest: _Rest, message: Message) -> str | None:
+        """A restaurant that is given by number, or that does not exist: "Lunar Palace 999".
+
+        Cut out here, so that its number cannot become a quantity.
+        """
+        number = r"\d{1,4}"
+        many = rf"restaurants? (?:no\.? |numbers? |#)?({number}(?:(?:,? and |,? or | ?& ?|, ?){number})*)"
+        if match := rest.take(many):
+            numbers = [int(n) for n in re.findall(r"\d+", match[1])]
+            if len(numbers) == 1:
+                return self.by_number.get(numbers[0], f"restaurant {numbers[0]}")
+            message.restaurant_numbers = numbers
+            return None
+        for match in re.finditer(
+            rf"((?:[a-z']+ )+)({number})\b(?! ?[a-z]*min)", rest.text
+        ):
+            words = match[1].split()
+            name: list[str] = []
+            while words and len(name) < 3 and self._is_strange(words[-1]):
+                name.insert(0, words.pop())
+            after = re.match(r"[ ,]*([a-z']+)", rest.text[match.end() :])
+            dish_next = after is not None and self._dish_word(after[1]) is not None
+            many = int(match[2]) > MAX_QTY  # "gimme 2 dosas" is a quantity
+            if not name or (dish_next and not many):
+                continue
+            start = match.end(1) - len(" ".join(name)) - 1
+            is_name = len(name) > 1 or words[-1:] in (["from"], ["at"])
+            if not is_name:
+                if not many:
+                    continue
+                start = match.start(
+                    2
+                )  # "flat 402": not a name, but not a quantity either
+            found = rest.text[start : match.end()]
+            rest.text = f"{rest.text[:start]} ; {rest.text[match.end() :]}"
+            return found if is_name else None
+        return None
+
+    def _is_strange(self, word: str) -> bool:
+        known = word in _FILLER or word in _NUMBERS or word in CUISINES
+        return not (known or word in _PRICE_WORDS or self._dish_word(word))
 
     # --- Limits that hold for every dish in the message ---
 
@@ -447,6 +509,31 @@ class Reader:
         # "jain food" says what to look for. "I am vegetarian" only says who is asking.
         food = r"\b(food|lunch|dinner|breakfast|meal|something|anything|thali)\b"
         return message.diet is not None and re.search(food, clean) is not None
+
+
+def _read_price_range(rest: _Rest) -> None:
+    """ "200 to 300 rupees" is a price. Only its upper end can be used."""
+    rupees = r"(?:rs\.?|inr|rupees|bucks)"
+    match = rest.take(
+        rf"(?:between |from )?(?:{rupees} ?)?(\d{{2,6}}) ?(?:-|to|and) ?(?:{rupees} ?)?(\d{{2,6}})(?: ?{rupees})?"
+    )
+    if match and _HIGH <= int(match[2]) and int(match[1]) < int(match[2]):
+        rest.text += f" under rs {match[2]}"
+    elif match:
+        rest.text += f" {match[0]}"  # something else, so put it back
+
+
+def _read_bare_price(rest: _Rest, wish: Wish) -> None:
+    """ "masala dosa for 300", without a word for money. "300 dosas" stays a quantity."""
+    follows = r"(?= *(?:$|[.,;!?]|(?:or|max|tak|ka|ke|ki|se|please|total|only|and|with|from)\b))"
+    while match := rest.take(
+        rf"(?:(?:around|about|approx|roughly|near|for|at) )?{_NOT_A_PRICE}(?:rs\.? ?)?(?:\d{{3,6}}|[5-9]\d)"
+        + follows
+    ):
+        if wish.max_total is None and wish.max_each is None:
+            wish.max_total = int(re.search(r"\d+", match[0])[0])
+    while rest.take(r"rs\.? ?\d{1,6}"):
+        pass  # a second price: the first one counts, and this is no quantity either
 
 
 def _spell_diets(text: str) -> str:

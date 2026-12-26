@@ -210,6 +210,9 @@ class Turn:
         if request := read_order_request(message.text):
             self._about_orders(request, message, question)
             return
+        if message.restaurant_numbers:
+            self._name_restaurants(message.restaurant_numbers)
+            return
         if question and question.options and (picked := _picked(question, message)):
             self._use_option(question, picked, message)
             return
@@ -401,6 +404,21 @@ class Turn:
             self._cart_changed()  # the old preview and its question are not true any more
 
     # --- Finding and adding dishes ---
+
+    def _name_restaurants(self, numbers: Sequence[int]) -> None:
+        """For "restaurants 23, 41 and 77": which ones those are, and where."""
+        cities: dict[str, list[str]] = {}
+        for restaurant in self.genie.shop.catalog.restaurants.values():
+            if int(restaurant.name.rsplit(" ", 1)[1]) in numbers:
+                cities.setdefault(restaurant.city, []).append(restaurant.name)
+        places = [f"{_join(names)} in {city}" for city, names in cities.items()]
+        city = self._find().user.city
+        self._say(
+            f"Those are {_join(places)}. I order for you in {city}."
+            if places
+            else f"There are no such restaurants in {city}."
+        )
+        self._ask("what", _WHAT)
 
     def _order(self, message: Message, changed: bool) -> None:
         wishes = message.wishes
