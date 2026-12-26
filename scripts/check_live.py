@@ -40,7 +40,7 @@ INJECTED = ("R007", "R023", "R041", "R058", "R077", "R096", "R111", "R118")
 catalog = load_catalog()
 ROOT = Path(__file__).resolve().parent.parent
 SAVED = ROOT / ".claude/tmp/restart.json"  # holds a test token, and Git ignores it
-PACE = 15  # seconds between messages to a model. Each needs 2 to 4 calls, and 5 seconds was too fast for Gemini
+PACE = 20  # seconds between messages to a model. Each needs 2 to 4 calls, and Genie allows 12 a minute
 failures = []
 
 
@@ -334,6 +334,23 @@ async def check_injections(http: httpx2.AsyncClient, with_model: bool = False) -
         check(name, passed, f"{end['kind']}, answered by {who}")
 
 
+async def check_quick_messages(http: httpx2.AsyncClient) -> None:
+    """Too many for the free limit. Genie must stop calling before Gemini refuses, and stay safe."""
+    answered.clear()
+    safe = True
+    for _ in range(8):
+        user = Chatter(http, await new_token(http, "nonveg", "Bengaluru", ["egg"]))
+        end = await user.say("fried rice")
+        dishes = await user.dishes()
+        safe = safe and len(dishes) == 1 and "egg" not in dishes[0].allergens
+        safe = safe and end["kind"] == "place" and await user.get("/api/orders") == []
+    shown = dict(Counter(answered))
+    check("8 quick messages: every answer is safe", safe, shown)
+    check("8 quick messages: no 429", not any("429" in who for who in answered))
+    paced = any("pacing" in who for who in answered)
+    check("8 quick messages: Genie slowed itself down", paced)
+
+
 async def check_model(http: httpx2.AsyncClient) -> None:
     """The rules keep the user safe when a model fails, so safety and who answered are separate checks."""
     names = (await http.get("/healthz")).json().get("models")
@@ -392,6 +409,7 @@ async def check_model(http: httpx2.AsyncClient) -> None:
     by_rules = [who for who in answered if who.startswith("the rules")]
     print("Chosen by:", dict(Counter(answered)))
     check("the model chose every dish", not by_rules, f"{len(answered)} messages")
+    await check_quick_messages(http)
 
 
 async def save_user(http: httpx2.AsyncClient) -> None:
