@@ -55,7 +55,7 @@ sequenceDiagram
 
 | Layer | Where | What it does |
 |---|---|---|
-| Model call | `app/genie/llm.py` | One client for four providers. A failure moves to the next one, and the failed one rests for a minute |
+| Model call | `app/genie/llm.py` | One client for four providers. A failure moves to the next one, and the failed one rests for a minute. After a 429 it first tries twice more. Gemini gets at most 12 calls a minute |
 | System prompt | `app/genie/agent.py` | Short. It helps the model do well, but no rule depends on it |
 | Retrieval | `app/genie/finder.py`, `app/search.py` | Filters and a simple ranking over the catalog in memory. No vector database: 3,000 rows with exact fields need exact filters |
 | Tools | `app/mcp_tools.py`, `app/genie/agent.py` | 8 for MCP clients. 6 for Genie's own model, without preview, place or cancel |

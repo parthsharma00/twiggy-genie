@@ -83,3 +83,6 @@ Teach-back questions from each milestone. I answer them in my own words before t
 23. **Made-up call sequences** (`tests/mcp/test_properties.py`): the test edits the profile between the preview and the order. Which bug would that find?
     Why does the test count its orders at the end?
     - Answer:
+24. **Too many requests** (`app/genie/llm.py`, `_take_turn` and `_ask_again`): why is the limit shared by all users, and why does a retry count as a call?
+    What does the person see when the 12 calls are used up?
+    - Answer:

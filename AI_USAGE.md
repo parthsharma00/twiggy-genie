@@ -25,6 +25,7 @@ An honest record: where AI helped, where I checked it, and where I did not use i
 | 2026-12-25 | Claude Code reviewer subagent | Checked M6: some eval cases passed although part of the request was missed, a tuned score would have been labelled "unseen", and new phrase rules had side effects. All fixed, and the evals were run again |
 | 2026-12-25 | Claude Code (Opus 5.6) | Wrote the Hypothesis tests, after I approved the dependency. I deployed `4a5c293` myself |
 | 2026-12-26 | Claude Code (Opus 5.6) | Tested Gemini on the live site, after I added the key and deployed. Found that an invented dish could still be shown, and changed the code so that the model's own words never appear |
+| 2026-12-26 | Claude Code (Opus 5.6) | After I found HTTP 429 in the Render log: added two short retries and a limit of 12 Gemini calls a minute, tests first |
 
 ## Where I checked it
 
@@ -50,6 +51,8 @@ An honest record: where AI helped, where I checked it, and where I did not use i
 | 2026-12-25 | Whether the Hypothesis tests can fail: Claude Code removed six protections in copies of the app, one at a time | The right test failed each time |
 | 2026-12-25 | The live site at `4a5c293` and a restart, with `scripts/check_live.py` run by Claude Code | All 41 checks and the restart check pass, without a model |
 | 2026-12-26 | The live site at `aa08419` with Gemini, with `scripts/check_live.py --model` run by Claude Code | All 16 safety checks pass. Gemini chose 11 of 14 dishes, and the rules the others |
+| 2026-12-26 | The live site at `2e2a1d1`: restart, full and Gemini checks, run by Claude Code | All safety checks pass. The full check got stuck once for an unknown reason, and passed when repeated |
+| 2026-12-26 | The retry and the limit for Gemini, by tests run by Claude Code: failing first, then passing | All pass. Not yet checked on the live site |
 
 ## Where I did not use AI
 

@@ -109,3 +109,14 @@ Check: `.venv/Scripts/python scripts/check_live.py https://twiggy-genie-omsu.onr
   It needs 1 to 18 seconds, and the rules less than one. No limit was broken by either.
 - Found on the way: an invented dish in plain words could still have been shown. Now the model's own words are never shown (DECISIONS 68 to 70). With this,
   the local model chooses the dish in 222 of 222 eval runs, before in 213. The scores are the same.
+
+### After the deploy of `2e2a1d1`, and the 429 (2026-12-26)
+- The Render log shows `gemini failed: HTTPStatusError 429` at 01:05:17 and 01:12:20 IST. So the two failures above were the free limit.
+- On `2e2a1d1`: the restart check passes. All 16 safety checks with Gemini pass. The model is `gemini-3.5-flash-lite`, and it chose 12 of 14 dishes; in the
+  other two it chose nothing, although it is now reminded once.
+- The full check stopped the first time: one chat reply was silent for 150 seconds (about 11:37 to 11:39 IST), although the server sends a heartbeat every 15. The server
+  answered normally right after. The cause is not known. Repeated from a clean copy: all 41 checks pass, in under a minute.
+- That quick run also met a 429 at the 4th injected restaurant. The rules took over for the rest, and every check still passed.
+- `app/genie/llm.py` now tries a 429 again after about 1 and 2 seconds, and then rests for a minute as before. It also counts calls: at most 12 a minute to
+  Gemini for all users, and then the rules answer at once (DECISIONS 71 and 72). This is tested here, but **not yet live**.
+- `check_live.py --model` now waits 20 seconds between messages (about 7 minutes), and ends with 8 quick ones: safe, no 429, and Genie slowed itself down.

@@ -6,10 +6,11 @@ Only I can do these. Work from top to bottom. **Submit before 23:59 IST.** Delet
 - [ ] **Keep-awake ping.** At a service such as cron-job.org, open `https://twiggy-genie-omsu.onrender.com/healthz` every 10 minutes, **only from 08:00 to
   02:00 IST**. Around the clock could use up Render's 750 free hours, and Render then suspends the site until the next month.
 - [x] **Gemini key.** It works.
-- [ ] **Manual Deploy** of the fix for invented dishes. Render: Manual Deploy, Deploy latest commit. `/healthz` must then show the newest commit on GitHub.
+- [x] **Manual Deploy** of the fix for invented dishes, and the look in the Render log: both failures were 429, too many calls.
+- [ ] **Manual Deploy** of the retry and the limit for Gemini. Render: Manual Deploy, Deploy latest commit. `/healthz` must then show the newest commit on GitHub.
 - [ ] **Tell Claude "deployed".** Claude then runs the live, restart and model checks on it.
-- [ ] **Look once in Render, under Logs,** for `gemini failed`, on 26 Dec at about 01:05 and 01:12 IST, and tell Claude what follows it. 429 means too many calls
-  for the free tier. Under Environment, check whether `GEMINI_MODEL` is set. If not, the model is `gemini-3.5-flash-lite`.
+- [ ] **See the real free limit** in Google AI Studio (https://aistudio.google.com/rate-limit) for `gemini-3.5-flash-lite`, and tell Claude the numbers per minute and
+  per day. Genie allows itself 12 a minute, which is a guess.
 
 ## 2. Two test orders on the live site
 - [ ] **Incognito order** (M5-03): open https://twiggy-genie-omsu.onrender.com in an incognito window, press Start ordering, write "masala dosa", press
@@ -23,7 +24,7 @@ Only I can do these. Work from top to bottom. **Submit before 23:59 IST.** Delet
   `get_menu`, `add_to_cart`, `preview_order`, then `place_order` with the confirmation id, and `track_order` with the order id.
 
 ## 3. Writing, in my own words
-- [ ] **Walkthrough answers:** all 23 questions in WALKTHROUGH_QUESTIONS.md. This is the longest step.
+- [ ] **Walkthrough answers:** all 24 questions in WALKTHROUGH_QUESTIONS.md. This is the longest step.
 - [ ] **AI_USAGE.md:** which AI chat I used for the first research, whether its description is right, and "Where I did not use AI".
 - [ ] **`.env.example`:** it must name the variables listed in `docs/DEPLOY.md`, without values. Claude may not open this file.
 

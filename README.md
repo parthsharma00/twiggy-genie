@@ -104,7 +104,7 @@ uv run python -m evals.run --trials 3      # the evals, without a model
 | Evals: 40 sample intents, 3 trials each | Done, see below |
 | Good to have: tool-call trace, shown live | Done. The text itself is checked first and then sent in pieces |
 | Good to have: preference memory; live order tracking over SSE | Not built. Ask "where is my order?" instead |
-| Gemini as the hosted model | Done, on the free tier. When it fails or hits a limit, the rules answer |
+| Gemini as the hosted model | Done, on the rate-limited free tier. When it fails or hits a limit, the rules answer |
 
 [FEATURES.json](FEATURES.json) has the detailed list.
 
@@ -113,8 +113,15 @@ uv run python -m evals.run --trials 3      # the evals, without a model
   Genie avoid every allergen named in the message. Someone will still find a sentence that gets past both. Allergies saved in the profile do not depend
   on wording: they are checked for every dish and again for every order.
 - **Requests in fresh words often failed the first time**: 56% to 70% worked. The 100% below is for sentences I had seen.
-- **Gemini does not answer every message.** In the last live check it chose 11 of 14 dishes, and the rules chose the other three. After an error from Gemini,
-  Genie leaves it alone for a minute. All safety checks passed either way. The eval results below are from `qwen3:8b` on my own computer, not from Gemini.
+- **Gemini does not answer every message.** In the last live check `gemini-3.5-flash-lite` chose 12 of 14 dishes. In the other two it chose
+  nothing, and the rules took over. All safety checks passed either way. The eval results below are from `qwen3:8b` on my own computer, not from Gemini.
+- **Gemini is rate limited on the free tier.** All visitors share one limit per minute, and one message needs 2 to 4 calls. On 26 December, quick messages
+  made Gemini answer HTTP 429 (too many requests) at least three times. So Genie now makes at most 12 calls a minute; when they are used up, the rules answer at once, until
+  a call is free again. If a 429 comes anyway, Genie tries again after about 1 and 2 seconds. If that fails too, **it falls back to the rules for about a
+  minute** and then tries Gemini again. The rules understand less, but every safety rule stays the same. 12 is my own guess: Google shows the real number
+  only in AI Studio, and there is a daily limit too. When that is used up, the rules answer nearly everything until the next day.
+- **One reply got stuck.** In one live check on 26 December a chat reply stopped for 150 seconds, and I do not know why. The same checks passed when repeated.
+  If it happens to you, reload the page: the server finishes and saves a message even if the connection is lost.
 - **Cold start:** after 15 idle minutes, the first request took 23 and 28 seconds in two tests. Later ones are fast.
 - **Over MCP, the server cannot know that a person said yes.** It sees only that the client called `place_order` with a valid confirmation. In the chat,
   Genie waits for the person's own yes.
