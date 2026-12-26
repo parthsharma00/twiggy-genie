@@ -210,6 +210,9 @@ class Turn:
         if request := read_order_request(message.text):
             self._about_orders(request, message, question)
             return
+        if message.other_city and message.action != "profile":
+            self._other_city(message)
+            return
         if message.restaurant_numbers:
             self._name_restaurants(message.restaurant_numbers)
             return
@@ -408,6 +411,16 @@ class Turn:
             self._cart_changed()  # the old preview and its question are not true any more
 
     # --- Finding and adding dishes ---
+
+    def _other_city(self, message: Message) -> None:
+        """Say that the city is not served. The same food from the user's own city is an offer only."""
+        self._say(
+            f"I do not deliver in {message.other_city}. Your city is still {self._city()}."
+        )
+        if message.wishes[0].says_something:
+            self._browse(message.model_copy(update={"unknown": []}))
+        else:
+            self._ask("what", _WHAT)
 
     def _answer_topic(self, topic: str) -> None:
         """One plain line for a message that is not about a dish, and one question."""

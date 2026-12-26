@@ -60,6 +60,7 @@ class Message(BaseModel):
     unknown: list[str] = []  # words that no menu has
     not_spicy: bool = False
     unclear_allergy: bool = False  # they have one, but did not say to what
+    other_city: str | None = None  # a city that is not served
     restaurant_numbers: list[int] = []  # "restaurants 23, 41 and 77"
     about: bool = False  # "tell me about", "what is": a question for the model
 
@@ -98,6 +99,17 @@ _PRICE_WORDS = set(
 # Asks for food without saying which.
 ANY_FOOD = re.compile(
     r"\b(food|lunch|dinner|breakfast|meal|something|anything|thali)\b"
+)
+# Cities that people may name and where no restaurant of ours is.
+_OTHER_CITIES = _words(
+    "kolkata calcutta goa ahmedabad jaipur lucknow kanpur nagpur indore bhopal patna surat vadodara"
+    " baroda rajkot chandigarh ludhiana amritsar jalandhar noida gurgaon gurugram ghaziabad faridabad"
+    " agra varanasi allahabad prayagraj meerut dehradun shimla srinagar jammu ranchi jamshedpur"
+    " bhubaneswar cuttack guwahati shillong siliguri raipur jodhpur udaipur kota ajmer nashik"
+    " aurangabad kolhapur solapur kochi cochin trivandrum thiruvananthapuram kozhikode calicut"
+    " thrissur coimbatore madurai trichy salem vellore mysore mysuru mangalore mangaluru hubli"
+    " belgaum vizag visakhapatnam vijayawada guntur tirupati warangal pondicherry puducherry"
+    " dubai london"
 )
 _SKIP_ASKING = (
     r"(?:skip|without|no need for|no|drop)(?: the| a| any| all| your)?"
@@ -186,6 +198,9 @@ class Reader:
             [set(re.findall("[a-z]+", name)) for name in names],
             _FILLER,
         )
+        # Without Mysore, because "Mysore Masala Dosa" is a dish.
+        cities = "|".join(c for c in _OTHER_CITIES if c not in self.dish_words)
+        self.other_city = rf"(?:(?:in|to|at|near|from) )?({cities})(?: city)?"
         self.restaurant = rf"({'|'.join(sorted(first_parts))})( \d{{1,4}})?"
 
     def read(self, text: str) -> Message:
@@ -202,6 +217,8 @@ class Reader:
         message.choice = _read_choice(bare)
 
         rest = _Rest(clean)
+        if city := rest.take(self.other_city):
+            message.other_city = city[1].title()
         if rest.take(_PROFILE):
             message.action = "profile"
         restaurant = rest.take(self.restaurant)
