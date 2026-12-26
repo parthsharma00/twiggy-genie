@@ -28,6 +28,7 @@ _SECRETS = re.compile(
 )
 _RESTAURANTS = re.compile(
     r"\b(?:which|what|any|list|show|how many|name|see)\b.*\brestaurants\b"
+    r"|\b(?:any|which|what) (?:place|places|restaurant)\b.*\bopen\b"
 )
 # Food that people ask for and that no menu here has. Only these are named in a reply. Other words
 # that Genie does not know are often not food at all, so it does not repeat them.

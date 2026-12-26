@@ -438,7 +438,7 @@ class Turn:
         if message.wishes[0].says_something:
             self._browse(message.model_copy(update={"unknown": []}))
         else:
-            self._ask("what", _WHAT)
+            self._ask_what()
 
     def _answer_topic(self, topic: str) -> None:
         """One plain line for a message that is not about a dish, and one question."""
@@ -450,7 +450,7 @@ class Turn:
                 f"{len(names)} restaurants in {self._city()} are open and have food for you,"
                 f" such as {_join(names[:4])}."
             )
-        self._ask("what", _WHAT)
+        self._ask_what()
 
     def _name_restaurants(self, numbers: Sequence[int]) -> None:
         """For "restaurants 23, 41 and 77": which ones those are, and where."""
@@ -465,7 +465,7 @@ class Turn:
             if places
             else f"There are no such restaurants in {city}."
         )
-        self._ask("what", _WHAT)
+        self._ask_what()
 
     def _order(self, message: Message, changed: bool) -> None:
         wishes = message.wishes
@@ -493,6 +493,9 @@ class Turn:
         if any((wish.qty or 1) > MAX_QTY for wish in wishes):
             self._say(f"I can order at most {MAX_QTY} of one dish.")
             return
+        # Their own city is where Genie looks anyway.
+        unknown = [w for w in message.unknown if w != self._city().lower()]
+        message = message.model_copy(update={"unknown": unknown})
         # A strange word does not matter if the rest says what to look for.
         understood = wishes[0].says_something and not message.about
         picks = self._pick(wishes) if understood or not message.unknown else []
@@ -527,7 +530,7 @@ class Turn:
                 return
             elif not wishes[0].says_something:
                 self._say(f"I found nothing like that on the menus in {self._city()}.")
-                self._ask("what", _WHAT)
+                self._ask_what()
                 return
         self._offer_nearest(wishes, unknown)
 
@@ -710,6 +713,14 @@ class Turn:
     def _answer_question(self, message: Message) -> None:
         """Show what the question is about, and add nothing. Every offer has its price and spice."""
         [wish, *_] = message.wishes
+        waiting = self.state.question and self.state.question.kind in _ORDER_QUESTIONS
+        about_it = re.search(r"\b(?:it|this|that|total)\b", message.text.lower())
+        if waiting and about_it and not _names_food(wish) and not message.unknown:
+            for line in self._cart().lines:
+                spice = self.genie.shop.catalog.dishes[line.dish_id].spice_level
+                self._say(f"{line.name} is spice {spice} of 5 and Rs {line.price}.")
+            self._repeat_question()
+            return
         about_spice = re.match(r"\W*(?:is|are|how)\b", message.text.lower())
         if about_spice and _names_food(wish):  # "is it spicy?" is not a wish for spicy
             wish = wish.model_copy(update={"min_spice": 0, "max_spice": 5})
@@ -719,7 +730,7 @@ class Turn:
         elif message.unknown:
             self._order(message, changed=False)
         else:
-            self._ask("what", _WHAT)
+            self._ask_what()
 
     def _price(self, found: Found, qty: int | None) -> str:
         """The price of one, with a label if that many are more than the budget."""
@@ -1205,6 +1216,14 @@ class Turn:
             self.state.asked = True
         # On a line of its own, so that it is easy to see.
         self._say(f"\n{text}" if self.lines else text)
+
+    def _ask_what(self) -> None:
+        """What would they like? But an order that waits for a yes keeps waiting for it."""
+        question = self.state.question
+        if question and question.kind in _ORDER_QUESTIONS:
+            self._repeat_question()
+        else:
+            self._ask("what", _WHAT)
 
     def _repeat_question(self) -> None:
         question = self.state.question
