@@ -80,6 +80,8 @@
     </form>
   </main>
 
+  <p id="loading" role="status" hidden>Opening your chat. If the server was asleep, this takes about half a minute.</p>
+
   <main id="chat" hidden>
     <section id="talk" aria-label="Chat">
       <ol id="messages" aria-live="polite"></ol>
@@ -94,7 +96,8 @@
     </section>
 
     <aside aria-label="Your order">
-      <section id="ticket" class="ticket"></section>
+      <section id="ticket"></section>
+      <section id="order" class="card" hidden></section>
       <details id="trace">
         <summary>What Genie did <span id="trace-count"></span></summary>
         <ol id="steps"></ol>

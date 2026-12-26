@@ -3,21 +3,26 @@
 // All text goes in with textContent, so nothing from a menu can become part of the page's code.
 
 const $ = (id) => document.getElementById(id);
+const noLimits = (limits) => limits.filter((words) => words.startsWith("no ")).map((words) => words.slice(3));
 const KEY = "twiggy-token";
 const ORDER_QUESTIONS = ["place", "over_budget", "high_value"];
 const BUTTONS = {
-  place: ["Yes, place the order", "Not yet"],
-  over_budget: ["Yes, go over my budget", "No, stop here"],
-  high_value: ["Yes, I am sure", "No, stop here"],
+  place: ["Yes, place the order", "Cancel"],
+  over_budget: ["Yes, go over my budget", "Cancel"],
+  high_value: ["Yes, I am sure", "Cancel"],
   replace_cart: ["Yes, start a new cart", "Keep my cart"],
   cancel_order: ["Yes, cancel the order", "Keep the order"],
 };
+
+const STARTERS = ["Something spicy under 300", "Masala dosa", "A light dinner"]; // sent as if typed
 
 let token = localStorage.getItem(KEY);
 let question = null; // what Genie is waiting for
 let preview = null; // the ticket to confirm
 let cart = null;
 let order = null; // the latest order
+let allergens = []; // from the profile
+let avoided = []; // allergens and foods to leave out, in words
 let busy = false;
 
 function make(tag, text, className) {
@@ -33,6 +38,17 @@ function button(text, action, className) {
   node.disabled = busy;
   node.addEventListener("click", action);
   return node;
+}
+
+function icon(name) {
+  const space = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(space, "svg");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS(space, "use");
+  use.setAttribute("href", `#i-${name}`);
+  svg.append(use);
+  return svg;
 }
 
 const rupees = (amount) => `Rs ${amount.toLocaleString("en-IN")}`;
@@ -58,6 +74,31 @@ async function problem(response) {
 
 const get = async (path) => (await api("GET", path)).json();
 
+// --- Movement ---
+// CSS does the moving. Without it, or with "reduce motion", everything is simply there.
+
+const GAP = 70; // milliseconds between two things that arrive together
+const ARRIVE = 500;
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+let turn = 0; // when the next one may start
+let arrivals = new Map(); // what is on the ticket, and when each part arrived
+
+/** Lets an element fade in, after the ones before it. */
+function arrive(node, start) {
+  const now = performance.now();
+  if (start === undefined) start = turn = Math.max(now, turn + GAP);
+  if (now - start < ARRIVE) {
+    node.classList.add("arrive");
+    node.style.animationDelay = `${start - now}ms`; // below zero: it is already on its way
+  }
+  return start;
+}
+
+function arriving(node) {
+  arrive(node);
+  return node;
+}
+
 // --- Drawing ---
 
 function addMessage(role, text) {
@@ -67,48 +108,172 @@ function addMessage(role, text) {
   return item;
 }
 
+function setBusyText(answer, text) {
+  const dots = make("span", undefined, "dots");
+  dots.setAttribute("aria-hidden", "true");
+  dots.append(make("i"), make("i"), make("i"));
+  answer.replaceChildren(dots, text);
+}
+
+let earlier = new Map(); // `arrivals` of the drawing before this one
+
+/** Adds a part to the ticket. A part that was already there does not arrive again. */
+function add(parent, key, node) {
+  arrivals.set(key, arrive(node, earlier.get(key)));
+  parent.append(node);
+  return node;
+}
+
 function drawTicket() {
-  const ticket = $("ticket");
   const source = preview || cart;
-  ticket.replaceChildren();
-  if (!source || !source.lines.length) {
-    if (order) {
-      const left = order.minutes_left ? `, about ${order.minutes_left} minutes left` : "";
-      const status = order.status.toLowerCase().replaceAll("_", " ");
-      ticket.append(make("h2", `Order ${status}`));
-      ticket.append(make("p", `${order.restaurant_name}, ${rupees(order.total)}${left}`));
-      drawLines(ticket, order);
-    } else {
-      ticket.append(make("h2", "Your order"));
-      ticket.append(make("p", "Nothing here yet. Ask for a dish, a cuisine or a price."));
-    }
+  const filled = Boolean(source && source.lines.length);
+  earlier = arrivals;
+  arrivals = new Map();
+  $("ticket").replaceChildren();
+  $("ticket").hidden = !filled && Boolean(order);
+  const card = make("div", undefined, "card");
+  if (!filled) {
+    shownTotal = 0;
+    card.append(make("h2", "Your order"));
+    card.append(make("p", "Nothing here yet. Ask for a dish, a cuisine or a price."));
+    $("ticket").append(card);
     return;
   }
 
-  ticket.append(make("h2", source.restaurant_name));
-  drawLines(ticket, source);
-  if (!preview) return;
-  ticket.append(make("p", `To: ${preview.address}`));
-  ticket.append(make("p", `About ${preview.eta_minutes} minutes`));
-  for (const note of preview.notes) ticket.append(make("p", note, "note"));
-  if (question && ORDER_QUESTIONS.includes(question.kind)) {
-    if (question.kind !== "place") ticket.append(make("p", question.text, "note"));
+  if (preview) card.classList.add("lift");
+  add($("ticket"), preview ? `preview ${preview.question_id}` : "cart", card);
+  card.append(make("h2", source.restaurant_name));
+  drawLines(card, source);
+  if (preview) {
+    const facts = make("p", undefined, "facts");
+    facts.append(icon("ride"), `About ${preview.eta_minutes} minutes, to ${preview.address}`);
+    card.append(facts);
+  }
+  for (const text of warnings()) {
+    const note = make("p", undefined, "note");
+    note.append(icon("warn"), make("span", text));
+    add(card, text, note);
+  }
+  if (preview && question && ORDER_QUESTIONS.includes(question.kind)) {
     const actions = make("div", undefined, "actions");
     actions.append(...yesAndNo());
-    ticket.append(actions);
+    add(card, `answer ${question.id}`, actions);
   }
 }
 
-function drawLines(ticket, source) {
-  const table = make("table");
-  for (const line of source.lines) {
-    const row = table.insertRow();
-    row.append(make("td", `${line.qty} x`), make("td", line.name), make("td", rupees(line.line_total)));
-  }
-  const foot = table.createTFoot().insertRow();
-  foot.append(make("td", ""), make("td", "Total"), make("td", rupees(source.total)));
-  ticket.append(table);
+/** What to know before saying yes. The server found all of it; this only puts it together. */
+function warnings() {
+  const kind = question && question.kind;
+  const found = preview ? [...preview.notes] : cart.warnings.map((warning) => warning.message);
+  if (avoided.length) found.push(`Avoiding: ${avoided.join(", ")}. Allergen lists can be incomplete.`);
+  if (!preview) return found;
+  if (kind === "over_budget" || kind === "high_value") return [question.text, ...found];
+  if (preview.requires_extra_confirmation) found.unshift("Above Rs 2,000, so Genie will ask you twice.");
+  return found;
 }
+
+function drawLines(card, source) {
+  const list = make("ul", undefined, "lines");
+  for (const line of source.lines) {
+    const row = make("li");
+    const name = make("span", line.name);
+    if (line.qty > 1) name.append(make("small", `${rupees(line.price)} each`));
+    row.append(make("b", `${line.qty} x`), name, make("span", rupees(line.line_total), "price"));
+    add(list, `${line.dish_id} ${line.qty}`, row);
+  }
+  const total = make("p", "Total", "total");
+  const amount = make("strong", rupees(source.total));
+  total.append(amount);
+  card.append(list, total);
+  try {
+    countTo(amount, source.total);
+  } catch {
+    amount.textContent = rupees(source.total); // moving numbers must never stop an order
+  }
+}
+
+let shownTotal = 0; // the number on screen, also half way through counting
+let count = { to: 0, from: 0, start: 0 };
+
+/** Counts up or down to the new total. A plain timer sets the right number, whatever the animation does. */
+function countTo(node, to) {
+  if (calm.matches) return;
+  if (count.to !== to) count = { to, from: shownTotal, start: performance.now() };
+  const { from, start } = count;
+  const rest = 600 - (performance.now() - start);
+  if (rest <= 0) return;
+  node.textContent = rupees(shownTotal);
+  setTimeout(() => { node.textContent = rupees(to); }, rest + 50);
+  const step = () => {
+    if (!node.isConnected) return;
+    const done = Math.min(1, (performance.now() - start) / 600);
+    shownTotal = done < 1 ? Math.round(from + (to - from) * (1 - (1 - done) ** 3)) : to;
+    node.textContent = rupees(shownTotal);
+    if (done < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+const STAGES = [
+  ["PLACED", "Placed", "receipt"],
+  ["ACCEPTED", "Accepted", "check"],
+  ["PREPARING", "Preparing", "pot"],
+  ["OUT_FOR_DELIVERY", "On its way", "ride"],
+  ["DELIVERED", "Delivered", "home"],
+];
+const over = (status) => status === "DELIVERED" || status === "CANCELLED";
+
+/** The latest order. Its elements stay, so that the line can move on from where it was. */
+function drawOrder() {
+  const panel = $("order");
+  const cartFilled = Boolean((preview || cart)?.lines.length);
+  panel.hidden = !order || (cartFilled && over(order.status));
+  if (panel.hidden) return;
+  if (panel.dataset.id !== order.order_id) {
+    panel.dataset.id = order.order_id;
+    const track = make("ol", undefined, "track");
+    track.append(make("li", undefined, "fill"));
+    track.firstChild.setAttribute("aria-hidden", "true");
+    for (const [, label, name] of STAGES) {
+      const stage = make("li", undefined, "stage");
+      stage.append(icon(name), make("span", label));
+      track.append(stage);
+    }
+    const lines = make("p", order.lines.map((line) => `${line.qty} x ${line.name}`).join(", "));
+    panel.replaceChildren(make("h2"), make("p", undefined, "when"), track, lines);
+    panel.append(make("p", `${order.restaurant_name}, ${rupees(order.total)}`));
+    track.getBoundingClientRect(); // so that the line starts empty and then fills
+  }
+  const status = order.status.toLowerCase().replaceAll("_", " ");
+  panel.querySelector("h2").textContent = `Order ${status}`;
+  const left = order.minutes_left;
+  panel.querySelector(".when").textContent = left && !over(order.status) ? `About ${left} minutes left` : "";
+  const now = STAGES.findIndex(([name]) => name === order.status);
+  const track = panel.querySelector(".track");
+  track.hidden = now < 0; // cancelled
+  track.dataset.step = now;
+  track.querySelectorAll(".stage").forEach((stage, index) => {
+    stage.classList.toggle("done", index <= now);
+    stage.classList.toggle("now", index === now && !over(order.status));
+    if (index === now) stage.setAttribute("aria-current", "step");
+    else stage.removeAttribute("aria-current");
+  });
+}
+
+/** An order moves on by itself, so look again now and then. Not while Genie answers. */
+async function followOrder() {
+  if (!token || busy || document.hidden || !order || over(order.status)) return;
+  const owner = token;
+  try {
+    const [latest] = await get("/api/orders");
+    if (owner !== token || busy) return;
+    order = latest || null;
+    drawOrder();
+  } catch {
+    // The next look may work.
+  }
+}
+setInterval(followOrder, 15000);
 
 function yesAndNo() {
   const [yes, no] = BUTTONS[question.kind];
@@ -119,17 +284,21 @@ function yesAndNo() {
 function drawAnswers() {
   const answers = $("answers");
   answers.replaceChildren();
+  if (!question && !busy && !$("messages").querySelector(".user")) {
+    for (const text of STARTERS) answers.append(arriving(button(text, () => send(text))));
+  }
   if (!question || ORDER_QUESTIONS.includes(question.kind)) return;
   question.options.forEach((option, index) => {
     const choice = button(option.name, () => send(String(index + 1), question.id));
     choice.append(make("small", option.detail));
-    answers.append(choice);
+    answers.append(busy ? choice : arriving(choice));
   });
-  if (BUTTONS[question.kind]) answers.append(...yesAndNo());
+  if (BUTTONS[question.kind]) answers.append(...yesAndNo().map((choice) => (busy ? choice : arriving(choice))));
 }
 
 function draw() {
   drawTicket();
+  drawOrder();
   drawAnswers();
   $("say").querySelector("button").disabled = busy;
   $("new-chat").disabled = $("sign-out").disabled = busy;
@@ -143,10 +312,13 @@ function addStep(name, data) {
     const given = Object.entries(data.arguments).map(([key, value]) => `${key}: ${value}`);
     if (given.length) item.append(make("div", given.join(", ")));
     $("steps").append(item);
+    arrive(item);
+    $("steps").scrollTop = $("steps").scrollHeight; // only this list, never the page
   } else if ($("steps").lastElementChild) {
     $("steps").lastElementChild.append(make("div", data.summary, data.ok ? "" : "refused"));
   }
-  $("trace-count").textContent = `(${$("steps").children.length} steps)`;
+  const steps = $("steps").children.length;
+  $("trace-count").textContent = steps === 1 ? "1 step" : `${steps} steps`;
 }
 
 // --- Talking ---
@@ -176,17 +348,19 @@ async function send(text, replyTo) {
   busy = true;
   draw();
   addMessage("user", text);
-  const answer = addMessage("genie busy", "Looking...");
+  const answer = addMessage("genie busy", "");
+  setBusyText(answer, "Looking");
   let finished = false;
   let started = false;
+  let placed = false;
   try {
     const response = await api("POST", "/api/chat", { text, reply_to: replyTo || "none" });
     for await (const { name, data } of readEvents(response)) {
       if (name === "token") {
-        if (!started) answer.textContent = "";
+        if (!started) answer.replaceChildren();
         started = true;
         answer.classList.remove("busy");
-        answer.textContent += data.text;
+        answer.append(make("span", data.text, "piece"));
         answer.scrollIntoView({ block: "nearest" });
       } else if (name === "tool_call" || name === "tool_result") {
         addStep(name, data);
@@ -198,18 +372,21 @@ async function send(text, replyTo) {
         preview = data;
         drawTicket();
       } else if (data.state === "thinking") {
-        answer.textContent = "Thinking...";
+        setBusyText(answer, "Thinking about the best dish");
       } else if (data.state === "error") {
         throw new Error(data.message);
       } else if (data.state === "done") {
         finished = true;
         question = data.question;
+        avoided = [...new Set([...allergens, ...noLimits(data.limits)])];
         if (data.stage !== "AWAITING_CONFIRMATION") preview = null;
       }
     }
     if (!finished) throw new Error("The connection was lost.");
     if (!started) answer.remove();
+    const before = order && order.order_id;
     order = (await get("/api/orders"))[0] || null;
+    placed = Boolean(order) && order.order_id !== before;
   } catch (error) {
     answer.className = "failed";
     answer.textContent = `${error.message} Your cart is as shown.`;
@@ -217,10 +394,14 @@ async function send(text, replyTo) {
   } finally {
     busy = false;
     draw();
+    const news = preview ? $("ticket") : placed && $("order");
+    if (news) news.scrollIntoView({ block: "nearest" }); // on a phone it is below the chat
   }
 }
 
 // --- Starting ---
+
+if (matchMedia("(min-width: 801px)").matches) $("trace").open = true; // there is room for it
 
 async function load() {
   const [chat, newCart, orders, profile] = await Promise.all(
@@ -230,6 +411,8 @@ async function load() {
   preview = chat.preview;
   cart = newCart;
   order = orders[0] || null;
+  allergens = profile.allergens.map((word) => word.replace("_", " "));
+  avoided = [...new Set([...allergens, ...noLimits(chat.limits)])];
   const avoids = profile.allergens.map((word) => `no ${word.replace("_", " ")}`);
   const budget = profile.budget ? [`up to ${rupees(profile.budget)}`] : [];
   $("who").textContent = [profile.city, profile.diet, ...avoids, ...budget].join(", ");
@@ -250,6 +433,7 @@ async function open() {
 }
 
 function show(chatting) {
+  $("loading").hidden = true;
   $("start").hidden = chatting;
   $("chat").hidden = $("who").hidden = $("menu").hidden = !chatting;
 }
@@ -263,7 +447,10 @@ function signOut() {
 $("start-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = new FormData(event.target);
+  const submit = event.target.querySelector(".main");
   $("start-error").textContent = "";
+  submit.disabled = true;
+  submit.textContent = "Setting the table";
   try {
     token = form.get("token").trim();
     if (!token) {
@@ -284,6 +471,9 @@ $("start-form").addEventListener("submit", async (event) => {
     localStorage.setItem(KEY, token);
   } catch (error) {
     $("start-error").textContent = error.message;
+  } finally {
+    submit.disabled = false;
+    submit.textContent = "Start ordering";
   }
 });
 
@@ -316,4 +506,8 @@ $("address-form").addEventListener("submit", async (event) => {
   }
 });
 
-if (token) open().catch(() => show(false));
+if (token) {
+  $("start").hidden = true; // no flash of the first page while the chat loads
+  $("loading").hidden = false;
+  open().catch(() => show(false));
+}
