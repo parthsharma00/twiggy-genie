@@ -89,3 +89,7 @@ Teach-back questions from each milestone. I answer them in my own words before t
 25. **The page** (`app/static/app.js`, `arrive` and `add`): why does the ticket remember when each part arrived? What happens to the Yes button if an
     animation fails?
     - Answer:
+26. **Live tracking** (`app/tracking.py`): why is an unknown order still a normal 404, although the answer is a stream? What does the server hold between two looks?
+    - Answer:
+27. **The memory of dislikes** (`app/genie/memory.py`): why can "I love peanuts" never undo a peanut allergy? Why is the memory applied only once per chat?
+    - Answer:

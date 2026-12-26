@@ -74,14 +74,19 @@ The other files:
 | `app/shop.py`, `app/cart.py`, `app/orders.py` | The shop functions that REST, MCP and Genie share |
 | `app/hours.py`, `app/eta.py`, `app/errors.py` | Opening hours, delivery time, and every error code with its hint |
 | `app/genie/reader.py`, `app/genie/state.py`, `app/genie/trace.py` | Read a message, keep the chat in the database, and write the optional trace file |
-| `app/db.py` | The tables below |
+| `app/genie/memory.py` | Remembers lasting dislikes, and adds them to the first message of a new chat |
+| `app/tracking.py` | Sends one order as a stream of events until it is delivered or cancelled |
+| `app/db.py` | The tables below. `memories` is in `app/genie/memory.py` |
 | `app/static/` | The page, in plain HTML, CSS and JavaScript without a build step. It draws what the server says and decides nothing |
 
 ## What the page receives
 
 `POST /api/chat` answers with server-sent events: `status`, `tool_call`, `tool_result`, `cart_update`, `preview` and `token`. The steps arrive while
-Genie works. Code writes and saves the reply first, and then sends it in pieces as `token` events. The status of a placed order is not pushed: while the
-order is on its way, the page asks `/api/orders` every 15 seconds.
+Genie works. Code writes and saves the reply first, and then sends it in pieces as `token` events.
+
+`GET /api/orders/{order_id}/events` sends the event `order`: at once, and again when the status or the minutes left change. The server looks in the database
+every 5 seconds and holds no connection in between. It ends after delivery, a cancellation or about 10 minutes, and the page then opens a new one. The page
+uses `fetch`, because the browser's `EventSource` cannot send the token. While no stream is open, it asks `/api/orders` every 15 seconds.
 
 ## Data model
 
@@ -93,6 +98,7 @@ erDiagram
   users ||--o{ confirmations : previews
   users ||--o{ orders : places
   users ||--o| chats : "talks in"
+  users ||--o| memories : "dislikes"
   confirmations ||--o| orders : "becomes at most one"
   users { string id PK
           string city
@@ -120,6 +126,10 @@ erDiagram
   chats { string user_id PK
           json state
           datetime busy_until "one message at a time" }
+  memories { string user_id PK
+             json allergens
+             json avoid "dish words and cuisines"
+             json unchecked "foods the data does not list" }
 ```
 
 The diagram leaves out the less important columns. Restaurants and dishes are not in the database. They are read from `data/` at startup, checked strictly, and never change.

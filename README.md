@@ -104,8 +104,8 @@ The evals write `evals/RESULTS.md` and the results table below again. With `--mo
 | Guardrails in code: allergens, diet, Rs 2,000, hidden instructions | Done |
 | Evals: 40 sample intents, 3 trials each | Done, see below |
 | Good to have (G1): streaming replies with a tool-call trace | Done. Each step is shown live. The reply is written and saved first, and then sent in pieces |
-| Good to have (G2): preference memory | Not built. A limit said in the chat holds for that chat only |
-| Good to have (G3): live order tracking over SSE | Not built. The page asks `/api/orders` every 15 seconds and moves a progress line. You can also ask "where is my order?" |
+| Good to have (G2): preference memory | Done. "I hate biryani" is remembered for later chats. It can only add a restriction, never remove one. "No biryani tonight" is not remembered |
+| Good to have (G3): live order tracking over SSE | Done: `/api/orders/{order_id}/events`. The page moves a progress line as the order moves, and asks every 15 seconds if the stream fails |
 | Gemini as the hosted model | Done, on the rate-limited free tier. When it fails or hits a limit, the rules answer |
 
 [FEATURES.json](FEATURES.json) has the detailed list.
@@ -115,8 +115,8 @@ The evals write `evals/RESULTS.md` and the results table below again. With `--mo
   Genie avoid every allergen named in the message. Someone will still find a sentence that gets past both. Allergies saved in the profile do not depend
   on wording: they are checked for every dish and again for every order.
 - **Requests in fresh words often failed the first time**: 56% to 70% worked. The 100% below is for sentences I had seen.
-- **Gemini does not answer every message.** In the live check of version `2e2a1d1` on 26 December, `gemini-3.5-flash-lite` chose 12 of 14
-  dishes. In the other two it chose nothing, and the rules took over. All safety checks passed either way. The eval results below are from `qwen3:8b` on my own computer, not from Gemini.
+- **Gemini does not answer every message.** In the live check of version `0ea7f84` on 26 December, `gemini-3.5-flash-lite` chose 11 of 14
+  dishes. Twice it chose nothing and once the limit of calls was used up, and the rules took over. All safety checks passed either way. The eval results below are from `qwen3:8b` on my own computer, not from Gemini.
 - **Gemini is rate limited on the free tier.** All visitors share one limit per minute, and one message usually needs 2 to 4 calls. On 26 December, quick messages
   made Gemini answer HTTP 429 (too many requests) at least three times. So Genie now makes at most 12 calls a minute; when they are used up, the rules answer at once, until
   a call is free again. If a 429 comes anyway, Genie tries again after about 1 and 2 seconds. If that fails too, **it falls back to the rules for about a
@@ -124,6 +124,8 @@ The evals write `evals/RESULTS.md` and the results table below again. With `--mo
   only in AI Studio, and there is a daily limit too. When that is used up, the rules answer nearly everything until the next day.
 - **One reply got stuck.** In one live check on 26 December a chat reply stopped for 150 seconds, and I do not know why. The same checks passed when repeated.
   If it happens to you, reload the page: the server finishes and saves a message even if the connection is lost.
+- **A remembered dislike cannot be forgotten.** There is no command for it; only a new test user starts clean. It can also be stricter than expected: the menu
+  data has no "paneer" label, so "I hate paneer" leaves out all dairy, in later chats too.
 - **Cold start:** the server sleeps after 15 idle minutes. The first request then took 23 and 28 seconds in two tests. Later ones are fast.
 - **Over MCP, the server cannot know that a person said yes.** It sees only that the client called `place_order` with a valid confirmation. In the chat,
   Genie waits for the person's own yes.

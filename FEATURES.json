@@ -363,7 +363,7 @@
     "id": "M6-07",
     "milestone": "M6",
     "test": "A clean clone passes the README steps; gitleaks finds nothing in history",
-    "passes": false
+    "passes": true
   },
   {
     "id": "M6-08",

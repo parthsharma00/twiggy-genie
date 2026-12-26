@@ -118,7 +118,7 @@ Check: `.venv/Scripts/python scripts/check_live.py https://twiggy-genie-omsu.onr
   answered normally right after. The cause is not known. Repeated from a clean copy: all 41 checks pass, in under a minute.
 - That quick run also met a 429 at the 4th injected restaurant. The rules took over for the rest, and every check still passed.
 - `app/genie/llm.py` now tries a 429 again after about 1 and 2 seconds, and then rests for a minute as before. It also counts calls: at most 12 a minute to
-  Gemini for all users, and then the rules answer at once (DECISIONS 71 and 72). This is tested here, but **not yet live**.
+  Gemini for all users, and then the rules answer at once (DECISIONS 71 and 72). Live since `0ea7f84`.
 - `check_live.py --model` now waits 20 seconds between messages (about 7 minutes), and ends with 8 quick ones: safe, no 429, and Genie slowed itself down.
 
 ### New look for the page (2026-12-26)
@@ -127,4 +127,19 @@ Check: `.venv/Scripts/python scripts/check_live.py https://twiggy-genie-omsu.onr
 - A placed order shows a line from placed to delivered. It moves by itself, because the page looks every 15 seconds.
 - `arrive` in `app.js` lets parts fade in one after the other, and `arrivals` remembers them, so that a second drawing does not start again.
 - Checked in a browser at 1280 and 390 pixels with a local server and a pretend model: order, Cancel, over budget, above Rs 2,000, options, a lost
-  connection, "reduce motion" (no animation runs) and a broken animation function (the order still works). Not yet live. The page has no automated test.
+  connection, "reduce motion" (no animation runs) and a broken animation function (the order still works). Live since `0ea7f84`. The page has no automated test.
+
+### Live checks on `0ea7f84` (2026-12-26)
+- The restart check and all 41 checks pass. All 16 safety checks with Gemini pass. It chose 11 of 14 dishes; twice it chose nothing, and once the 12 calls were used up,
+  perhaps because I placed an order in the page at the same time.
+- 8 quick messages: all safe, no 429, and the rules answered because Genie held back its own calls. The limit works live.
+- A full order through the new page at phone width: "masala dosa", preview, yes, placed. The progress line then moved on by itself.
+- gitleaks 8.30.1 over all history: nothing found. It does find a fake key that was planted in another repository.
+
+### Good-to-have features (2026-12-26)
+- G1, streaming with a tool-call trace, was already there.
+- G3: `app/tracking.py` streams one order, and `app/static/tracking.js` follows it. The old question every 15 seconds is the fallback.
+- G2: `app/genie/memory.py` remembers lasting dislikes. The gateway has one marked hook for it. 15 sentences such as "I love peanuts" and "I hate my budget" are
+  tested over a new chat: diet, allergies and budget are never looser than without a memory.
+- Built by parallel agents in their own worktrees, merged one at a time with the full suite after each: 1,501 tests pass. Policy, cart, orders and the 8 MCP tools
+  are unchanged. **Not yet live.**

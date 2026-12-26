@@ -3,7 +3,7 @@
 These are pointers to code and facts, not answers.
 The answers to `WALKTHROUGH_QUESTIONS.md` are the student's own work, in the student's own words.
 
-Line numbers are from commit `0ea7f84`. If a line has moved, search for the name. "D32" means number 32 in [DECISIONS.md](../DECISIONS.md).
+Line numbers are from 26 December, after live tracking and the memory were added. If a line has moved, search for the name. "D32" means number 32 in [DECISIONS.md](../DECISIONS.md).
 
 ## M0: scaffold and MCP spike
 
@@ -25,9 +25,9 @@ Note: `ping` was a tool of the M0 spike and no longer exists. Use `view_cart` ([
 
 ### 2. Wiring
 Open:
-1. [app/main.py:50](../app/main.py) `lifespan`, inside `create_app`
-2. [app/main.py:60](../app/main.py) `healthz`
-3. [app/main.py:81](../app/main.py) the mount
+1. [app/main.py:51](../app/main.py) `lifespan`, inside `create_app`
+2. [app/main.py:61](../app/main.py) `healthz`
+3. [app/main.py:83](../app/main.py) the mount
 
 Test: [tests/spike/test_mcp_spike.py:172](../tests/spike/test_mcp_spike.py) `test_rest_and_mcp_share_one_app`
 
@@ -41,9 +41,9 @@ Your answer must cover:
 
 ### 3. Deployment
 Open:
-1. [app/main.py:44](../app/main.py) `TransportSecuritySettings`
+1. [app/main.py:45](../app/main.py) `TransportSecuritySettings`
 2. [app/settings.py:27](../app/settings.py) `ALLOWED_HOSTS` in `Settings.from_env`
-3. [docs/DEPLOY.md:66](../docs/DEPLOY.md) the row about 421
+3. [docs/DEPLOY.md:68](../docs/DEPLOY.md) the row about 421
 
 Test: [tests/spike/test_mcp_spike.py:186](../tests/spike/test_mcp_spike.py) `test_mcp_refuses_any_other_host`
 
@@ -190,7 +190,7 @@ Your answer must cover:
 Open:
 1. [app/mcp_tools.py:156](../app/mcp_tools.py) the `place_order` tool
 2. [app/orders.py:98](../app/orders.py) `orders.place_order`
-3. [DECISIONS.md:84](../DECISIONS.md) "Known weakness"
+3. [DECISIONS.md:86](../DECISIONS.md) "Known weakness"
 
 Test: [tests/mcp/test_mcp_refusals.py:211](../tests/mcp/test_mcp_refusals.py) `test_the_budget_override_is_mentioned_nowhere`, [tests/mcp/test_properties.py:107](../tests/mcp/test_properties.py) `test_no_sequence_orders_food_that_the_user_must_not_eat`
 
@@ -206,8 +206,8 @@ Your answer must cover:
 
 ### 13. Two sleeping services
 Open:
-1. [app/main.py:29](../app/main.py) `create_engine` in `create_app`
-2. [docs/DEPLOY.md:54](../docs/DEPLOY.md) "Sleeping"
+1. [app/main.py:30](../app/main.py) `create_engine` in `create_app`
+2. [docs/DEPLOY.md:56](../docs/DEPLOY.md) "Sleeping"
 
 Test: none in the suite. By hand: [scripts/check_live.py:458](../scripts/check_live.py) `time_first_requests`, with `--cold`
 
@@ -239,7 +239,7 @@ Note: the test suite runs on SQLite only. The proof for Postgres is the live che
 
 ### 15. What the model decides
 Open:
-1. [app/genie/gateway.py:435](../app/genie/gateway.py) `Turn._pick`
+1. [app/genie/gateway.py:440](../app/genie/gateway.py) `Turn._pick`
 2. [app/genie/agent.py:43](../app/genie/agent.py) `TOOLS`
 3. [app/genie/agent.py:145](../app/genie/agent.py) `Agent._call`
 
@@ -257,9 +257,9 @@ Note: the model's text used to be filtered (D55). Now it is never shown, and cod
 
 ### 16. One yes, one question
 Open:
-1. [app/genie/gateway.py:173](../app/genie/gateway.py) `Turn._handle`, the `reply_to` check
-2. [app/genie/gateway.py:242](../app/genie/gateway.py) `Turn._answer`
-3. [app/genie/gateway.py:845](../app/genie/gateway.py) `Turn._ask_next_or_place`
+1. [app/genie/gateway.py:174](../app/genie/gateway.py) `Turn._handle`, the `reply_to` check
+2. [app/genie/gateway.py:247](../app/genie/gateway.py) `Turn._answer`
+3. [app/genie/gateway.py:850](../app/genie/gateway.py) `Turn._ask_next_or_place`
 
 Test: [tests/genie/test_confirmation.py:125](../tests/genie/test_confirmation.py) `test_over_budget_and_above_2000_are_two_more_questions`, [tests/genie/test_confirmation.py:137](../tests/genie/test_confirmation.py) `test_a_double_click_does_not_answer_the_next_question`
 
@@ -307,8 +307,8 @@ Note: a redeploy of the same commit fails this check by design, even if the serv
 
 ### 19. A cheap health check
 Open:
-1. [app/main.py:60](../app/main.py) `healthz`
-2. [docs/DEPLOY.md:58](../docs/DEPLOY.md) the ping times
+1. [app/main.py:61](../app/main.py) `healthz`
+2. [docs/DEPLOY.md:60](../docs/DEPLOY.md) the ping times
 
 Test: [tests/api/test_health.py:26](../tests/api/test_health.py) `test_it_does_not_use_the_database`
 
@@ -423,3 +423,35 @@ Your answer must cover:
 - the normal state of the button, compared with the start of the keyframes
 - `prefers-reduced-motion` (D73)
 - the `try` around `countTo`, and its plain timer
+
+### 26. Live tracking
+Open:
+1. [app/tracking.py:27](../app/tracking.py) `first_look`
+2. [app/tracking.py:42](../app/tracking.py) `order_events`
+3. [app/static/tracking.js:23](../app/static/tracking.js) `checkStream`
+
+Test: [tests/api/test_tracking.py:142](../tests/api/test_tracking.py) `test_another_users_order_looks_like_it_does_not_exist`, [tests/api/test_tracking.py:109](../tests/api/test_tracking.py) `test_no_connection_is_held_and_the_loop_is_not_blocked`
+
+Your answer must cover:
+- when `first_look` runs, compared with the first byte of the stream
+- another user's order and an unknown one: the same 404
+- the numbers: a look every 5 seconds, at most 120 looks
+- what is sent again: a change of `status` or `minutes_left` only (D75)
+- where the database read runs, and what is held during the wait
+- why the page uses `fetch` and not `EventSource`, and its fallback (D74)
+
+### 27. The memory of dislikes
+Open:
+1. [app/genie/gateway.py:194](../app/genie/gateway.py) the marked hook in `Turn._handle`
+2. [app/genie/memory.py:60](../app/genie/memory.py) `recall`
+3. [app/genie/memory.py:114](../app/genie/memory.py) `_add`
+
+Test: [tests/genie/test_memory.py:200](../tests/genie/test_memory.py) `test_a_remembered_preference_cannot_override_a_guardrail`, [tests/genie/test_memory.py:273](../tests/genie/test_memory.py) `test_the_hook_only_adds_restrictions`
+
+Your answer must cover:
+- which sentences are kept, and which are not: "I hate biryani", "no biryani tonight", "I love peanuts"
+- what is stored: known food words, at most 20 per list, never the text
+- the function that runs right after the hook, and its only direction
+- a dish asked for again, compared with an allergen (D76)
+- how the same chat is recognised: number of lines and a hash
+- the two known limits: forgetting, and paneer

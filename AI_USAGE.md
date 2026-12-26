@@ -27,6 +27,7 @@ An honest record: where AI helped, where I checked it, and where I did not use i
 | 2026-12-26 | Claude Code (Opus 5.6) | Tested Gemini on the live site, after I added the key and deployed. Found that an invented dish could still be shown, and changed the code so that the model's own words never appear |
 | 2026-12-26 | Claude Code (Opus 5.6) | After I found HTTP 429 in the Render log: added two short retries and a limit of 12 Gemini calls a minute, tests first |
 | 2026-12-26 | Claude Code (Opus 5.6) | The new look and the animations of the page, from my description. Checked by Claude Code in a browser on a local server |
+| 2026-12-26 | Claude Code (Opus 5.6), five agents in parallel | Live order tracking, the memory of dislikes, corrections in the documents, pointers for my walkthrough (no answers), and a gitleaks scan. Merged and tested by Claude Code |
 
 ## Where I checked it
 
@@ -53,7 +54,10 @@ An honest record: where AI helped, where I checked it, and where I did not use i
 | 2026-12-25 | The live site at `4a5c293` and a restart, with `scripts/check_live.py` run by Claude Code | All 41 checks and the restart check pass, without a model |
 | 2026-12-26 | The live site at `aa08419` with Gemini, with `scripts/check_live.py --model` run by Claude Code | All 16 safety checks pass. Gemini chose 11 of 14 dishes, and the rules the others |
 | 2026-12-26 | The live site at `2e2a1d1`: restart, full and Gemini checks, run by Claude Code | All safety checks pass. The full check got stuck once for an unknown reason, and passed when repeated |
-| 2026-12-26 | The retry and the limit for Gemini, by tests run by Claude Code: failing first, then passing | All pass. Not yet checked on the live site |
+| 2026-12-26 | The retry and the limit for Gemini, by tests run by Claude Code: failing first, then passing | All pass |
+| 2026-12-26 | The live site at `0ea7f84`: restart, full and Gemini checks, and an order through the page, run by Claude Code | All safety checks pass. No 429 with 8 quick messages. Gemini chose 11 of 14 dishes |
+| 2026-12-26 | Live tracking and the memory of dislikes, by tests run by Claude Code: failing first, then passing, and once in a browser | All pass. Not yet checked on the live site |
+| 2026-12-26 | gitleaks 8.30.1 over all history, run by Claude Code | Nothing found |
 
 ## Where I did not use AI
 
