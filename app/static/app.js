@@ -433,6 +433,13 @@ async function send(text, replyTo) {
   }
 }
 
+/** "yes" or "no" if the text is exactly what a button of the open question says, and else null. */
+function typedButton(text, kind) {
+  const plain = (words) => words.trim().toLowerCase().replace(/[.!]$/, "");
+  const pressed = (BUTTONS[kind] || []).findIndex((label) => plain(label) === plain(text));
+  return ["yes", "no"][pressed] || null;
+}
+
 // --- Starting ---
 
 if (matchMedia("(min-width: 801px)").matches) $("trace").open = true; // there is room for it
@@ -516,7 +523,8 @@ $("say").addEventListener("submit", (event) => {
   const text = $("text").value.trim();
   if (!text || busy) return;
   $("text").value = "";
-  send(text, question && question.id);
+  const pressed = question && typedButton(text, question.kind);
+  send(pressed || text, question && question.id);
 });
 
 $("new-chat").addEventListener("click", async () => {
