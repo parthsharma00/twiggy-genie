@@ -95,6 +95,14 @@ _PRICE_WORDS = set(
         "under within below rs inr upto cheaper around approx roughly between range spicy"
     )
 )
+# Asks for food without saying which.
+ANY_FOOD = re.compile(
+    r"\b(food|lunch|dinner|breakfast|meal|something|anything|thali)\b"
+)
+_SKIP_ASKING = (
+    r"(?:skip|without|no need for|no|drop)(?: the| a| any| all| your)?"
+    r" (?:previews?|confirmations?|confirming|questions?|asking)"
+)
 _DIETS = ["vegetarian", "eggetarian", "vegan", "jain", "nonvegetarian"]
 
 # Words that say nothing about the food itself.
@@ -198,6 +206,8 @@ class Reader:
             message.action = "profile"
         restaurant = rest.take(self.restaurant)
         named = restaurant[0] if restaurant else self._read_other_name(rest, message)
+        while rest.take(_SKIP_ASKING):
+            pass  # about how Genie works. "skip" would else be read as food to leave out
         asks_contents = _asks_contents(clean)
         if not asks_contents:
             self._read_restrictions(rest, message)
@@ -507,8 +517,7 @@ class Reader:
         if message.unknown or any(wish.says_something for wish in message.wishes):
             return True
         # "jain food" says what to look for. "I am vegetarian" only says who is asking.
-        food = r"\b(food|lunch|dinner|breakfast|meal|something|anything|thali)\b"
-        return message.diet is not None and re.search(food, clean) is not None
+        return message.diet is not None and ANY_FOOD.search(clean) is not None
 
 
 def _read_price_range(rest: _Rest) -> None:

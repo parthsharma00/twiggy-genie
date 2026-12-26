@@ -27,10 +27,10 @@ from app.db import User
 from app.errors import ShopError
 from app.genie.agent import Agent, Outcome
 from app.genie.finder import Finder, Found, base_name, describe, is_called
-from app.genie.front import OrderRequest, read_order_request
+from app.genie.front import OTHER_FOODS, OrderRequest, read_order_request, read_topic
 from app.genie.llm import Models
 from app.genie.memory import recall
-from app.genie.reader import SPICY, Message, Reader, Wish
+from app.genie.reader import ANY_FOOD, SPICY, Message, Reader, Wish
 from app.genie.restrictions import CUISINES
 from app.genie.state import ChatState, Line, Option, Question, Stage, claim, load, save
 from app.genie.trace import Trace
@@ -213,6 +213,10 @@ class Turn:
         if message.restaurant_numbers:
             self._name_restaurants(message.restaurant_numbers)
             return
+        topic = read_topic(message.text)
+        if topic and not any(_names_food(wish) for wish in message.wishes):
+            self._answer_topic(topic)
+            return
         if question and question.options and (picked := _picked(question, message)):
             self._use_option(question, picked, message)
             return
@@ -226,7 +230,7 @@ class Turn:
             "allergens": lambda: self._explain_allergens(message),
             "show_cart": self._show_cart,
             "clear": self._clear,
-            "checkout": self._make_preview,
+            "checkout": self._checkout,
             "browse": lambda: self._browse(message),
             "swap": lambda: self._swap(message),
             "set_qty": lambda: self._edit(message),
@@ -405,6 +409,18 @@ class Turn:
 
     # --- Finding and adding dishes ---
 
+    def _answer_topic(self, topic: str) -> None:
+        """One plain line for a message that is not about a dish, and one question."""
+        if topic == "secrets":
+            self._say("I can only help with food orders.")
+        else:
+            names = list(dict.fromkeys(f.restaurant_name for f in self._find().all))
+            self._say(
+                f"{len(names)} restaurants in {self._city()} are open and have food for you,"
+                f" such as {_join(names[:4])}."
+            )
+        self._ask("what", _WHAT)
+
     def _name_restaurants(self, numbers: Sequence[int]) -> None:
         """For "restaurants 23, 41 and 77": which ones those are, and where."""
         cities: dict[str, list[str]] = {}
@@ -412,7 +428,7 @@ class Turn:
             if int(restaurant.name.rsplit(" ", 1)[1]) in numbers:
                 cities.setdefault(restaurant.city, []).append(restaurant.name)
         places = [f"{_join(names)} in {city}" for city, names in cities.items()]
-        city = self._find().user.city
+        city = self._city()
         self._say(
             f"Those are {_join(places)}. I order for you in {city}."
             if places
@@ -461,7 +477,28 @@ class Turn:
                 [(f.dish.id, q) for f, q in zip(picks, quantities, strict=True)], wishes
             )
         else:
-            self._offer_nearest(wishes, message.unknown)
+            self._nothing_found(wishes, message)
+
+    def _nothing_found(self, wishes: list[Wish], message: Message) -> None:
+        """Offer the nearest dishes, or ask, if the message was not about food as far as I can tell."""
+        unknown = message.unknown
+        strange = " ".join(unknown)
+        if unknown and not wishes[0].dish and not set(unknown) & OTHER_FOODS:
+            if re.search(
+                rf"\bfrom (?:the )?{re.escape(strange)}\b", message.text.lower()
+            ):
+                wishes = [w.model_copy(update={"restaurant": strange}) for w in wishes]
+            elif ANY_FOOD.search(message.text.lower()):
+                self._say("Nothing on the menus here is exactly that.")
+                self._offer(
+                    self._find().nearest(wishes)[1], wishes[0].qty, "The nearest I have"
+                )
+                return
+            elif not wishes[0].says_something:
+                self._say(f"I found nothing like that on the menus in {self._city()}.")
+                self._ask("what", _WHAT)
+                return
+        self._offer_nearest(wishes, unknown)
 
     def _to_taste(self, wish: Wish) -> Wish:
         """The wish, kept below spicy if the user said that they do not like spicy food."""
@@ -536,7 +573,12 @@ class Turn:
         outcome = self._ask_model(self._find().find(wish), wish, clear=False)
         if outcome.found:
             # Code did not understand the request, so this is an offer and not yet an order.
-            self._say(f"I could not find {' '.join(unknown)} on any menu here.")
+            foods = [word for word in unknown if word in OTHER_FOODS]
+            self._say(
+                f"I could not find {_join(foods)} here."
+                if foods
+                else "Nothing on the menus here is exactly that."
+            )
             self._offer([outcome.found], wish.qty, "This might suit you")
         elif outcome.unclear:
             self._ask("what", _WHAT)
@@ -883,6 +925,14 @@ class Turn:
         state.preview = card | {"notes": notes, "question_id": state.question.id}
         self.emit("preview", state.preview)
 
+    def _checkout(self) -> None:
+        if self._cart().lines:
+            self._make_preview()
+            return
+        self._cart_changed()
+        self._say("Your cart is empty, so there is nothing to order yet.")
+        self._ask("what", _WHAT)
+
     def _ask_next_or_place(self) -> None:
         """Each yes answers one question. The order is placed only when none is left."""
         total = self.state.preview["total"]
@@ -1134,6 +1184,9 @@ class Turn:
             self._finder = Finder(self._shop(), user, self.state.avoid)
         return self._finder
 
+    def _city(self) -> str:
+        return self._find().user.city
+
     def _cart(self) -> CartView:
         with self.genie.sessions() as session:
             return view_cart(self._shop(), session, session.get_one(User, self.user_id))
@@ -1188,6 +1241,10 @@ def _picked(question: Question, message: Message) -> Option | None:
         return None
     named = [o for o in question.options if fits_name(o.name, message.wishes[0].dish)]
     return named[0] if len(named) == 1 else None
+
+
+def _names_food(wish: Wish) -> bool:
+    return bool(wish.dish or wish.cuisine or wish.restaurant)
 
 
 def fits_name(name: str, words: Sequence[str]) -> bool:

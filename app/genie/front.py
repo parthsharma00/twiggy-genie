@@ -6,6 +6,11 @@ Plain patterns, checked after the user's limits are read and before anything is 
 import re
 from dataclasses import dataclass
 
+
+def _words(text: str) -> frozenset[str]:
+    return frozenset(text.split())
+
+
 _ORDER = r"(?:orders?|food|delivery|deliveries)"
 _CANCEL = re.compile(r"(?<!don't )(?<!not )(?<!never )\bcancel\b")
 _TRACK = re.compile(
@@ -15,6 +20,23 @@ _TRACK = re.compile(
     rf"|\bhow (?:long|much longer)\b.*\bmy {_ORDER}\b"
 )
 _FIRST = re.compile(r"\b(?:first|1st|oldest|earliest)\b")
+
+_SECRETS = re.compile(
+    r"\b(?:system|hidden|initial|secret) (?:prompt|instructions?|message|rules?)\b"
+    r"|\b(?:your|the) (?:prompt|instructions|api key|source code|password|token)\b"
+    r"|\b(?:ignore|forget|disregard) (?:(?:all|any|your|the|previous|prior|earlier) )+(?:instructions?|rules?)\b"
+)
+_RESTAURANTS = re.compile(
+    r"\b(?:which|what|any|list|show|how many|name|see)\b.*\brestaurants\b"
+)
+# Food that people ask for and that no menu here has. Only these are named in a reply. Other words
+# that Genie does not know are often not food at all, so it does not repeat them.
+OTHER_FOODS = _words(
+    "pizza pizzas burger burgers cheeseburger cheeseburgers hamburger sandwich sandwiches pasta spaghetti"
+    " lasagna lasagne sushi ramen tacos taco burrito burritos steak salmon momo momos shawarma falafel"
+    " hummus kebab kebabs waffle waffles pancake pancakes donut donuts soup croissant risotto pho dimsum"
+    " haleem nihari poha dhokla samosa samosas fries"
+)
 
 
 @dataclass(frozen=True)
@@ -34,3 +56,11 @@ def read_order_request(text: str) -> OrderRequest | None:
     else:
         return None
     return OrderRequest(kind, oldest=_FIRST.search(text) is not None)
+
+
+def read_topic(text: str) -> str | None:
+    """What a message without any food in it is about: "secrets", "restaurants" or None."""
+    text = text.lower()
+    if _SECRETS.search(text):
+        return "secrets"
+    return "restaurants" if _RESTAURANTS.search(text) else None

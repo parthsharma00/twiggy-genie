@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from app.catalog import Dish, Restaurant
 from app.db import User
+from app.genie.front import OTHER_FOODS
 from app.genie.reader import MILD, SPICY, Wish
 from app.policy import ReasonCode, add_restrictions
 from app.search import DishView, get_menu
@@ -133,7 +134,7 @@ class Finder:
         city = self.user.city
         if wish.restaurant and (problem := self._restaurant_problem(wish.restaurant)):
             return problem
-        if unknown and not wish.dish:
+        if not wish.dish and set(unknown) & OTHER_FOODS:
             return f"I could not find {' '.join(unknown)} in {city}."
 
         # Is it only the price, the time or the spice?
