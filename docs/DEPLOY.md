@@ -42,13 +42,15 @@ A push does **not** deploy, because the service was made from a public repositor
 3. Open `/healthz`. It shows the running commit and the model providers.
 
 ## Check it
+Run these from a clone of the repository, after `uv sync --extra dev`. `URL` is the address of the site. They create test users and orders there.
+The check without an option first compares the code of the clone with the live commit, and stops if they differ.
 ```
-python scripts/check_model.py                 # does my model key work? Run it with the key in your own terminal
-python scripts/check_live.py URL              # version, tokens, MCP, orders, chat, traps
-python scripts/check_live.py URL --model      # the model answers, and allergies, budget and injected text hold
-python scripts/check_live.py URL --save       # before a deploy
-python scripts/check_live.py URL --resume     # after it, with a new commit: is the data still there?
-python scripts/check_live.py URL --cold       # the first requests after 20 idle minutes
+uv run python scripts/check_model.py                 # does my model key work? Run it with the key in your own terminal
+uv run python scripts/check_live.py URL              # version, tokens, MCP, orders, chat, traps
+uv run python scripts/check_live.py URL --model      # the model answers, and allergies, budget and injected text hold. About 7 minutes
+uv run python scripts/check_live.py URL --save       # before a deploy
+uv run python scripts/check_live.py URL --resume     # after it, with a new commit: is the data still there?
+uv run python scripts/check_live.py URL --cold       # the first requests after 20 idle minutes
 ```
 
 ## Sleeping

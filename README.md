@@ -8,7 +8,7 @@ Order food by chat, by API, or from your own AI assistant. One service with thre
 
 **Live:** https://twiggy-genie-omsu.onrender.com
 
-The free server sleeps when nobody uses it. The first request after that takes about 28 seconds, so please wait for it. See also
+The free server sleeps when nobody uses it. The first request after that took 23 and 28 seconds in two tests, so please wait for it. See also
 [Weak spots](#weak-spots).
 
 Built by one student for AccioJob's India AI Open, Round 2. More: [ARCHITECTURE.md](ARCHITECTURE.md),
@@ -20,7 +20,7 @@ Built by one student for AccioJob's India AI Open, Round 2. More: [ARCHITECTURE.
 
 | Write | What should happen |
 |---|---|
-| `something spicy under 300, no peanuts` | One dish that fits, a preview, and a question. Nothing is ordered yet |
+| `something spicy under 300, no peanuts` in Bengaluru | One dish that fits, a preview, and a question. Nothing is ordered yet |
 | `make it two`, then `swap it for something less spicy` | The cart changes and you get a new preview |
 | `something nice` | One clarifying question |
 | `10 paneer biryanis` in Mumbai | Your first yes is not enough above Rs 2,000 |
@@ -81,16 +81,17 @@ uv run uvicorn app.main:app
 Open http://127.0.0.1:8000. The data goes into a local SQLite file, `twiggy.db`.
 
 Settings are environment variables, and all are optional on your own computer. [docs/DEPLOY.md](docs/DEPLOY.md) explains each one; `.env.example` is a
-template. The app does not read a
-`.env` file by itself. To let a local model choose the dishes, start [Ollama](https://ollama.com) with `qwen3:8b` and set `OLLAMA_MODEL=qwen3:8b`.
+template. The app does not read a `.env` file by itself, so set them in your terminal. To let a local model choose the dishes, install
+[Ollama](https://ollama.com), run `ollama pull qwen3:8b`, and set `OLLAMA_MODEL=qwen3:8b`.
 
 ```bash
-uv run python -m pytest -q                 # all tests, about two minutes
+uv run python -m pytest -q                 # all tests, two to four minutes
 uv run ruff check .
 uv run python scripts/demo_m4.py           # four conversations with Genie, printed
 uv run python scripts/demo_m3.py           # an order through the MCP client
 uv run python -m evals.run --trials 3      # the evals, without a model
 ```
+The evals write `evals/RESULTS.md` and the results table below again. With `--model` they also run with the model that is set up.
 
 ## Feature status
 
@@ -102,8 +103,9 @@ uv run python -m evals.run --trials 3      # the evals, without a model
 | Genie: edits over several turns, one clarifying question, always a preview and a yes | Done |
 | Guardrails in code: allergens, diet, Rs 2,000, hidden instructions | Done |
 | Evals: 40 sample intents, 3 trials each | Done, see below |
-| Good to have: tool-call trace, shown live | Done. The text itself is checked first and then sent in pieces |
-| Good to have: preference memory; live order tracking over SSE | Not built. Ask "where is my order?" instead |
+| Good to have (G1): streaming replies with a tool-call trace | Done. Each step is shown live. The reply is written and saved first, and then sent in pieces |
+| Good to have (G2): preference memory | Not built. A limit said in the chat holds for that chat only |
+| Good to have (G3): live order tracking over SSE | Not built. The page asks `/api/orders` every 15 seconds and moves a progress line. You can also ask "where is my order?" |
 | Gemini as the hosted model | Done, on the rate-limited free tier. When it fails or hits a limit, the rules answer |
 
 [FEATURES.json](FEATURES.json) has the detailed list.
@@ -113,16 +115,16 @@ uv run python -m evals.run --trials 3      # the evals, without a model
   Genie avoid every allergen named in the message. Someone will still find a sentence that gets past both. Allergies saved in the profile do not depend
   on wording: they are checked for every dish and again for every order.
 - **Requests in fresh words often failed the first time**: 56% to 70% worked. The 100% below is for sentences I had seen.
-- **Gemini does not answer every message.** In the last live check `gemini-3.5-flash-lite` chose 12 of 14 dishes. In the other two it chose
-  nothing, and the rules took over. All safety checks passed either way. The eval results below are from `qwen3:8b` on my own computer, not from Gemini.
-- **Gemini is rate limited on the free tier.** All visitors share one limit per minute, and one message needs 2 to 4 calls. On 26 December, quick messages
+- **Gemini does not answer every message.** In the live check of version `2e2a1d1` on 26 December, `gemini-3.5-flash-lite` chose 12 of 14
+  dishes. In the other two it chose nothing, and the rules took over. All safety checks passed either way. The eval results below are from `qwen3:8b` on my own computer, not from Gemini.
+- **Gemini is rate limited on the free tier.** All visitors share one limit per minute, and one message usually needs 2 to 4 calls. On 26 December, quick messages
   made Gemini answer HTTP 429 (too many requests) at least three times. So Genie now makes at most 12 calls a minute; when they are used up, the rules answer at once, until
   a call is free again. If a 429 comes anyway, Genie tries again after about 1 and 2 seconds. If that fails too, **it falls back to the rules for about a
   minute** and then tries Gemini again. The rules understand less, but every safety rule stays the same. 12 is my own guess: Google shows the real number
   only in AI Studio, and there is a daily limit too. When that is used up, the rules answer nearly everything until the next day.
 - **One reply got stuck.** In one live check on 26 December a chat reply stopped for 150 seconds, and I do not know why. The same checks passed when repeated.
   If it happens to you, reload the page: the server finishes and saves a message even if the connection is lost.
-- **Cold start:** after 15 idle minutes, the first request took 23 and 28 seconds in two tests. Later ones are fast.
+- **Cold start:** the server sleeps after 15 idle minutes. The first request then took 23 and 28 seconds in two tests. Later ones are fast.
 - **Over MCP, the server cannot know that a person said yes.** It sees only that the client called `place_order` with a valid confirmation. In the chat,
   Genie waits for the person's own yes.
 
@@ -160,4 +162,7 @@ The brief leaves these open. [DECISIONS.md](DECISIONS.md) has the reasons.
 
 ## AI usage
 I built this with Claude Code: it wrote most of the code, tests and documents, and I approved the plans and made the decisions.
-[AI_USAGE.md](AI_USAGE.md) says where AI helped, what was checked and how, and where I did not use it.
+[AI_USAGE.md](AI_USAGE.md) says where AI helped, and what was checked and how.
+
+- **What I checked myself:** TODO (Parth): write this in your own words.
+- **Where I did not use AI:** TODO (Parth): write this in your own words, here and in AI_USAGE.md.

@@ -6,7 +6,9 @@ One Python process serves everything. REST, MCP and Genie are thin layers over t
 
 ```mermaid
 flowchart TB
-  person([Person in a browser]) -->|"POST /api/chat, events back"| routes[Chat routes]
+  person([Person in a browser]) --> page["Web page: app/static"]
+  page -->|"POST /api/chat, events back"| routes[Chat routes]
+  page -->|"token, profile, cart, orders"| rest
   outside([Claude, Cursor, Inspector]) -->|"/mcp with a bearer token"| mcp[MCP server: 8 tools]
   other([Any program]) -->|"/api with a bearer token"| rest[REST API]
 
@@ -18,7 +20,7 @@ flowchart TB
     gateway --> shop
     mcp --> shop
     rest --> shop
-    shop["Shop: search, cart, orders"] --> policy{{"check_policy: diet, allergens, closed, quantity"}}
+    shop["Shop: search, cart, orders"] --> policy{{"check_policy: diet, allergens, closed, one restaurant, quantity"}}
     shop --> catalog[(Catalog in memory)]
   end
 
@@ -63,6 +65,24 @@ sequenceDiagram
 | Guardrails | `app/policy.py`, `app/genie/gateway.py`, `app/genie/restrictions.py` | Diet, allergens, confirmation, budget, Rs 2,000. All in code |
 | Cache and router | `app/catalog.py`, `app/genie/gateway.py` | The catalog stays in memory. The gateway decides what needs a model at all: edits, yes and no, and clear refusals do not |
 
+The other files:
+
+| Files | What they do |
+|---|---|
+| `app/main.py`, `app/settings.py` | Build the service, and read the environment variables once at startup |
+| `app/api.py`, `app/shop_api.py`, `app/genie/routes.py` | The routes: users and profiles, the shop, and the chat with its page |
+| `app/shop.py`, `app/cart.py`, `app/orders.py` | The shop functions that REST, MCP and Genie share |
+| `app/hours.py`, `app/eta.py`, `app/errors.py` | Opening hours, delivery time, and every error code with its hint |
+| `app/genie/reader.py`, `app/genie/state.py`, `app/genie/trace.py` | Read a message, keep the chat in the database, and write the optional trace file |
+| `app/db.py` | The tables below |
+| `app/static/` | The page, in plain HTML, CSS and JavaScript without a build step. It draws what the server says and decides nothing |
+
+## What the page receives
+
+`POST /api/chat` answers with server-sent events: `status`, `tool_call`, `tool_result`, `cart_update`, `preview` and `token`. The steps arrive while
+Genie works. Code writes and saves the reply first, and then sends it in pieces as `token` events. The status of a placed order is not pushed: while the
+order is on its way, the page asks `/api/orders` every 15 seconds.
+
 ## Data model
 
 ```mermaid
@@ -88,7 +108,7 @@ erDiagram
   tokens { string token_hash PK "only the hash is stored"
            string user_id FK }
   confirmations { string id PK "128 random bits"
-                  string fingerprint "hash of lines, prices, address"
+                  string fingerprint "hash of lines, prices, address, location"
                   datetime expires_at "10 minutes"
                   bool asked "first ask above Rs 2000" }
   orders { string id PK
@@ -102,14 +122,14 @@ erDiagram
           datetime busy_until "one message at a time" }
 ```
 
-Restaurants and dishes are not in the database. They are read from `data/` at startup, checked strictly, and never change.
+The diagram leaves out the less important columns. Restaurants and dishes are not in the database. They are read from `data/` at startup, checked strictly, and never change.
 An order's status is worked out from `placed_at` and the clock. Only a cancellation is stored.
 
 ## What keeps it correct
 
 - **One policy function.** `check_policy` is pure, returns every reason, and refuses when something is unknown. It runs when adding,
   previewing and placing.
-- **One lock per user.** Every cart or order change first updates the user's `carts` row, so two requests at once wait for each other.
+- **One lock per user.** Every cart, order or profile change first updates the user's `carts` row, so two requests at once wait for each other.
 - **One order per confirmation.** The database has a unique key on it, and a repeated call returns the same order.
 - **One yes per question.** Each question has an id, and the page answers with that id. A double click cannot confirm the next one.
 - **Hidden instructions.** The restaurant `description` is never copied into any answer, tool result or prompt. The model has no tool that could
@@ -122,7 +142,7 @@ An order's status is worked out from `placed_at` and the clock. Only a cancellat
 | Code reads limits and allergies, not the model | Predictable, testable, works without a model | Unusual wording can be missed. A safety net then avoids every allergen named, which is sometimes too strict |
 | Rules-only mode | The chat works when every provider is down | It understands less than a good model would |
 | The model's own words are never shown; it can only pick a dish id | It cannot invent a dish, or claim that one is safe | No small talk, and no answers to general questions about food |
-| One process, one worker | Simple; nothing to keep in sync | Limited throughput. All state is in the database, so more workers would be possible |
+| One process, one worker | Simple; nothing to keep in sync | Limited throughput. Users, carts, orders and chats are in the database, but the count of Gemini calls is in memory, so more workers would have to share it |
 | Free Render and Neon | No cost | About 30 seconds to wake up; no automatic deploys |
 | Status worked out from the time | No background job that can stop | It is a simulation, not a real kitchen |
 | Hours shown but not enforced | Orders work at any time of day for testing | Less realistic. `ENFORCE_HOURS=true` changes it |
