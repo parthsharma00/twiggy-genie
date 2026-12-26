@@ -26,7 +26,8 @@ from app.cart import (
 from app.db import User
 from app.errors import ShopError
 from app.genie.agent import Agent, Outcome
-from app.genie.finder import Finder, Found, base_name, describe
+from app.genie.finder import Finder, Found, base_name, describe, is_called
+from app.genie.front import OrderRequest, read_order_request
 from app.genie.llm import Models
 from app.genie.memory import recall
 from app.genie.reader import SPICY, Message, Reader, Wish
@@ -36,6 +37,7 @@ from app.genie.trace import Trace
 from app.hours import is_within_hours
 from app.orders import (
     OrderStatus,
+    OrderView,
     cancel_order,
     list_orders,
     place_order,
@@ -52,6 +54,10 @@ _ORDER_QUESTIONS = ("place", "over_budget", "high_value")
 _CANCEL = re.compile(
     r"\W*(?:(?:yes|yeah|ok|okay|please|no)\W+)*cancel(?: it| that| this)?(?: please)?\W*"
 )
+_YES_CANCEL = re.compile(
+    r"\W*(?:yes|yeah|ok|okay)\W+(?:please )?cancel (?:the|my|that|this) order\W*"
+)
+_OVER = (OrderStatus.DELIVERED, OrderStatus.CANCELLED)
 _WHAT = "What are you in the mood for: a dish, a cuisine or a price limit?"
 
 
@@ -174,7 +180,7 @@ class Turn:
     def _handle(self, message: Message, reply_to: str | None) -> None:
         question = self.state.question
         if _CANCEL.fullmatch(message.text.lower()):
-            self._cancel_what(question)
+            self._cancel_what(question, message)
             return
         if (
             message.answer
@@ -200,6 +206,10 @@ class Turn:
             self.state.edit = message
             self._ask("allergy", "What are you allergic to? I will leave it out.")
             return
+        # Before any dish search, so that "cancel the kathi roll order" cannot order a kathi roll.
+        if request := read_order_request(message.text):
+            self._about_orders(request, message, question)
+            return
         if question and question.options and (picked := _picked(question, message)):
             self._use_option(question, picked, message)
             return
@@ -212,8 +222,6 @@ class Turn:
             "profile": self._profile,
             "allergens": lambda: self._explain_allergens(message),
             "show_cart": self._show_cart,
-            "track": self._track,
-            "cancel": self._ask_cancel,
             "clear": self._clear,
             "checkout": self._make_preview,
             "browse": lambda: self._browse(message),
@@ -234,10 +242,16 @@ class Turn:
         else:
             self._order(message, changed)
 
-    def _cancel_what(self, question: Question | None) -> None:
+    def _cancel_what(self, question: Question | None, message: Message) -> None:
         """ "cancel it" is about the order, or about whatever Genie is asking."""
-        if question is None:
+        nothing_placed = not any(order.status not in _OVER for order in self._orders())
+        says_what = re.search(r"\b(it|that|this)\b", message.text.lower())
+        if question is None and not (nothing_placed and self._cart().lines):
             self._ask_cancel()
+        elif question is None or (
+            question.kind in _ORDER_QUESTIONS and says_what and nothing_placed
+        ):
+            self._clear()  # nothing is ordered yet, so "that" is the cart
         elif question.kind == "cancel_order":
             self.state.question = None
             self._cancel()
@@ -901,16 +915,61 @@ class Turn:
 
     # --- Orders already placed ---
 
-    def _latest_order(self):
+    def _orders(self) -> list[OrderView]:
+        """All of the user's orders, the latest first."""
         with self.genie.sessions() as session:
-            orders = list_orders(self._shop(), session, self.user_id)
-        return orders[0] if orders else None
+            return list_orders(self._shop(), session, self.user_id)
 
-    def _track(self) -> None:
-        order = self._tool("track_order", {}, self._latest_order)
-        if order is None:
-            self._say("You have no orders yet.")
+    def _latest_order(self) -> OrderView | None:
+        return next(iter(self._orders()), None)
+
+    def _about_orders(
+        self, request: OrderRequest, message: Message, question: Question | None
+    ) -> None:
+        """Cancel or track the order that was named, or the latest one."""
+        orders = self._orders()
+        restaurant, dish = self.genie.reader.named(message.text)
+        named = [
+            order
+            for order in orders
+            if (restaurant is None or is_called(order.restaurant_name, restaurant))
+            and (not dish or any(fits_name(line.name, dish) for line in order.lines))
+        ]
+        if request.oldest:
+            named.reverse()
+        what = f" from {restaurant.title()}" if restaurant else ""
+        what = (f" with {' '.join(dish)}" if dish else "") + what
+        if request.kind == "track":
+            self._track(named, orders, what, request.oldest)
+        elif (
+            question
+            and question.kind == "cancel_order"
+            and _YES_CANCEL.fullmatch(message.text.lower())
+        ):
+            self.state.question = None
+            self._cancel()
         else:
+            self._ask_cancel(named, what)
+
+    def _track(
+        self,
+        named: Sequence[OrderView],
+        orders: Sequence[OrderView],
+        what: str,
+        oldest: bool,
+    ) -> None:
+        """The named order, or everything that is on its way."""
+        self._tool("track_order", {}, lambda: list(named))
+        if not orders:
+            self._say("You have no orders yet.")
+        elif not named:
+            self._say(f"I found no order{what}.")
+        live = [order for order in named or orders if order.status not in _OVER]
+        # "my first order" is one order. Without that, every live one is listed.
+        shown = live or list(named or orders)[:1]
+        if named and oldest:
+            shown = named[:1]
+        for order in shown:
             left = (
                 f", about {order.minutes_left} minutes left"
                 if order.minutes_left
@@ -921,20 +980,30 @@ class Turn:
             )
         self._repeat_question()
 
-    def _ask_cancel(self) -> None:
-        with self.genie.sessions() as session:
-            orders = list_orders(self._shop(), session, self.user_id)
+    def _ask_cancel(
+        self, orders: Sequence[OrderView] | None = None, what: str = ""
+    ) -> None:
+        orders = self._orders() if orders is None else orders
         still = (OrderStatus.PLACED, OrderStatus.ACCEPTED)
         order = next((order for order in orders if order.status in still), None)
         if order is None:
-            self._say("You have no order that can still be cancelled.")
+            late = next((order for order in orders if order.status not in _OVER), None)
+            if late:
+                self._say(
+                    f"Your order from {late.restaurant_name} is already {late.status},"
+                    " so it is too late to cancel it."
+                )
+            else:
+                self._say(f"You have no order{what} that can still be cancelled.")
             self._repeat_question()
             return
         self._cart_changed()
         self.state.order_id = order.order_id
+        lines = _join([f"{line.qty} x {line.name}" for line in order.lines])
         self._ask(
             "cancel_order",
-            f"Shall I cancel your order from {order.restaurant_name} for Rs {order.total}?",
+            f"Shall I cancel your order of {lines} from {order.restaurant_name}"
+            f" for Rs {order.total}?",
         )
 
     def _cancel(self) -> None:
@@ -1112,6 +1181,8 @@ def _limits(state: ChatState) -> list[str]:
 
 def _summary(result: Any) -> str:
     """A short line for the trace. Never a whole object, which may hold ids or an address."""
+    if isinstance(result, list) and result and isinstance(result[0], OrderView):
+        return ", ".join(f"{order.status}, Rs {order.total}" for order in result)
     if isinstance(result, list):
         return (
             ", ".join(f"{f.dish.id} {f.dish.name}" for f in result[:3])

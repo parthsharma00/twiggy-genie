@@ -205,6 +205,12 @@ class Reader:
             message.says_what = message.says_what and not only_spice
         return message
 
+    def named(self, text: str) -> tuple[str | None, list[str]]:
+        """The restaurant and the dish words in a message about an order that is already placed."""
+        rest = _Rest(_tidy(text))
+        restaurant = rest.take(self.restaurant)
+        return restaurant[0] if restaurant else None, self._dish_words(rest.text)
+
     # --- Limits that hold for every dish in the message ---
 
     def _read_lowest_price(self, rest: _Rest, message: Message, clean: str) -> None:

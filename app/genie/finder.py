@@ -168,9 +168,7 @@ class Finder:
 
     def _restaurant_problem(self, name: str) -> str | None:
         named = [
-            r
-            for r in self.shop.catalog.restaurants.values()
-            if _is_called(r.name, name)
+            r for r in self.shop.catalog.restaurants.values() if is_called(r.name, name)
         ]
         here = [r for r in named if r.city == self.user.city]
         if not named:
@@ -297,11 +295,11 @@ def _names_fit(dish: str, restaurant: str, cuisine: str, wish: Wish) -> bool:
     return (
         set(wish.dish) <= _name_words(dish)
         and (wish.cuisine is None or cuisine == wish.cuisine)
-        and (wish.restaurant is None or _is_called(restaurant, wish.restaurant))
+        and (wish.restaurant is None or is_called(restaurant, wish.restaurant))
     )
 
 
-def _is_called(name: str, wanted: str) -> bool:
+def is_called(name: str, wanted: str) -> bool:
     """ "dosa junction 7" is one restaurant. "dosa junction" is any with that name."""
     name = name.lower()
     return name == wanted or (
