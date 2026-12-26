@@ -669,7 +669,7 @@ class Turn:
         for found in self._find().find(wish):
             name = base_name(found.dish.name)
             if name not in names:
-                others.setdefault(name, f"{name} (Rs {found.dish.price})")
+                others.setdefault(name, f"{name} ({self._price(found, wish.qty)})")
             if len(others) == 2:
                 break
         if others:
@@ -689,7 +689,7 @@ class Turn:
             Option(
                 dish_id=item.dish.id,
                 name=item.dish.name,
-                detail=f"Rs {item.dish.price}, spice {item.dish.spice_level} of 5,"
+                detail=f"{self._price(item, qty)}, spice {item.dish.spice_level} of 5,"
                 f" {item.restaurant_name}",
             )
             for item in found
@@ -712,6 +712,12 @@ class Turn:
             self._order(message, changed=False)
         else:
             self._ask("what", _WHAT)
+
+    def _price(self, found: Found, qty: int | None) -> str:
+        """The price of one, with a label if that many are more than the budget."""
+        budget = self._find().user.budget
+        over = budget is not None and found.dish.price * (qty or 1) > budget
+        return f"Rs {found.dish.price}{', over your budget' if over else ''}"
 
     def _browse(self, message: Message) -> None:
         if message.unknown:

@@ -80,7 +80,6 @@ const get = async (path) => (await api("GET", path)).json();
 
 const GAP = 70; // milliseconds between two things that arrive together
 const ARRIVE = 500;
-const calm = matchMedia("(prefers-reduced-motion: reduce)");
 let turn = 0; // when the next one may start
 let arrivals = new Map(); // what is on the ticket, and when each part arrived
 
@@ -134,7 +133,6 @@ function drawTicket() {
   $("ticket").hidden = !filled && Boolean(order);
   const card = make("div", undefined, "card");
   if (!filled) {
-    shownTotal = 0;
     card.append(make("h2", "Your order"));
     card.append(make("p", "Nothing here yet. Ask for a dish, a cuisine or a price."));
     $("ticket").append(card);
@@ -183,36 +181,9 @@ function drawLines(card, source) {
     add(list, `${line.dish_id} ${line.qty}`, row);
   }
   const total = make("p", "Total", "total");
-  const amount = make("strong", rupees(source.total));
-  total.append(amount);
   card.append(list, total);
-  try {
-    countTo(amount, source.total);
-  } catch {
-    amount.textContent = rupees(source.total); // moving numbers must never stop an order
-  }
-}
-
-let shownTotal = 0; // the number on screen, also half way through counting
-let count = { to: 0, from: 0, start: 0 };
-
-/** Counts up or down to the new total. A plain timer sets the right number, whatever the animation does. */
-function countTo(node, to) {
-  if (calm.matches) return;
-  if (count.to !== to) count = { to, from: shownTotal, start: performance.now() };
-  const { from, start } = count;
-  const rest = 600 - (performance.now() - start);
-  if (rest <= 0) return;
-  node.textContent = rupees(shownTotal);
-  setTimeout(() => { node.textContent = rupees(to); }, rest + 50);
-  const step = () => {
-    if (!node.isConnected) return;
-    const done = Math.min(1, (performance.now() - start) / 600);
-    shownTotal = done < 1 ? Math.round(from + (to - from) * (1 - (1 - done) ** 3)) : to;
-    node.textContent = rupees(shownTotal);
-    if (done < 1) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
+  // A new total fades in. It is the real one from the start, never a number in between.
+  add(total, `total ${source.total}`, make("strong", rupees(source.total)));
 }
 
 const STAGES = [

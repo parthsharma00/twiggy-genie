@@ -173,6 +173,9 @@ class Agent:
         outcome = answer if isinstance(answer, Outcome) else None
         result = {} if outcome else answer
         summary = result.get("error") or _summary(result)
+        if outcome and outcome.found:
+            # Only a choice. The rules may add it after this, and that is a step of its own.
+            summary = f"chose {outcome.found.dish.name}, nothing added yet"
         self.emit(
             "tool_result",
             {"name": name[:40], "ok": "error" not in result, "summary": summary},
