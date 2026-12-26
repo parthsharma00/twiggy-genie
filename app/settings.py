@@ -7,6 +7,9 @@ from pathlib import Path
 
 from app.genie.llm import Provider
 
+# Google shows the real free limit only in AI Studio, so this is my own careful choice.
+GEMINI_PER_MINUTE = 12
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -57,6 +60,7 @@ def _read_providers() -> tuple[Provider, ...]:
             google,
             _text("GEMINI_MODEL", "gemini-3.5-flash-lite"),
             _text("GEMINI_API_KEY"),
+            per_minute=GEMINI_PER_MINUTE,
         ),
         Provider(
             "groq",

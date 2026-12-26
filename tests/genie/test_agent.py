@@ -2,12 +2,13 @@
 
 import json
 
+import httpx2
 import pytest
 
 import app.main
 from app.catalog import load_catalog
 from app.genie.agent import MAX_STEPS, TOOLS
-from app.genie.llm import ModelError, Reply
+from app.genie.llm import ModelError, Models, Provider, Reply
 from app.genie.trace import Trace
 
 catalog = load_catalog()
@@ -311,6 +312,30 @@ def test_the_steps_say_why_the_rules_took_over(chat) -> None:
     turn = p.say("masala dosa")
     assert {"state": "rules", "reason": "gemini: 429"} in turn.of("status")
     assert turn.asks == "place"
+
+
+def test_quick_messages_stay_below_the_limit_and_safe(person) -> None:
+    """The real client, and a provider that never picks a dish. The rules answer what is left over."""
+    sent = []
+
+    def talk(request: httpx2.Request) -> httpx2.Response:
+        sent.append(request)
+        return httpx2.Response(200, json={"choices": [{"message": words("hm")}]})
+
+    google = Provider("gemini", "https://g.test", "m", per_minute=5)
+    models = Models([google], httpx2.MockTransport(talk), clock=lambda: 0.0)
+    reasons = []
+    for _ in range(6):
+        p = person(allergens=["peanut"])
+        p.genie.models = models
+        turn = p.say("something spicy under 300")
+        [dish_id] = p.cart
+        assert "peanut" not in catalog.dishes[dish_id].allergens
+        assert catalog.dishes[dish_id].price <= 300
+        assert turn.asks == "place" and p.orders == []
+        reasons += [s["reason"] for s in turn.of("status") if s["state"] == "rules"]
+    assert len(sent) == 5  # two for each message, until the minute is used up
+    assert reasons == ["gemini: pacing"] * 4
 
 
 def test_a_yes_never_reaches_the_model(chat) -> None:
