@@ -28,6 +28,7 @@ from app.errors import ShopError
 from app.genie.agent import Agent, Outcome
 from app.genie.finder import Finder, Found, base_name, describe
 from app.genie.llm import Models
+from app.genie.memory import recall
 from app.genie.reader import SPICY, Message, Reader, Wish
 from app.genie.restrictions import CUISINES
 from app.genie.state import ChatState, Line, Option, Question, Stage, claim, load, save
@@ -190,6 +191,10 @@ class Turn:
 
         if question and question.kind == "allergy":
             message = self._name_the_allergy(message)
+        # HOOK: preference memory (G2). It can only add restrictions to the message.
+        genie, history = self.genie, self.state.history
+        message = recall(genie.sessions, genie.reader, self.user_id, history, message)
+        # END HOOK
         changed = self._add_limits(message)
         if message.unclear_allergy:
             self.state.edit = message
