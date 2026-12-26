@@ -27,7 +27,13 @@ from app.db import User
 from app.errors import ShopError
 from app.genie.agent import Agent, Outcome
 from app.genie.finder import Finder, Found, base_name, describe, is_called
-from app.genie.front import OTHER_FOODS, OrderRequest, read_order_request, read_topic
+from app.genie.front import (
+    OTHER_FOODS,
+    OrderRequest,
+    only_asks,
+    read_order_request,
+    read_topic,
+)
 from app.genie.llm import Models
 from app.genie.memory import recall
 from app.genie.reader import ANY_FOOD, SPICY, Message, Reader, Wish
@@ -220,7 +226,9 @@ class Turn:
         if topic and not any(_names_food(wish) for wish in message.wishes):
             self._answer_topic(topic)
             return
-        if question and question.options and (picked := _picked(question, message)):
+        asks = only_asks(message.text)  # naming a dish in a question does not choose it
+        options = question and question.options and not asks
+        if options and (picked := _picked(question, message)):
             self._use_option(question, picked, message)
             return
         if self.state.edit and question and question.kind == "which":
@@ -249,6 +257,8 @@ class Turn:
             self._say("Okay.")
         elif wish.compare and self._cart().lines:
             self._swap(message)
+        elif asks:
+            self._answer_question(message)
         else:
             self._order(message, changed)
 
@@ -679,7 +689,8 @@ class Turn:
             Option(
                 dish_id=item.dish.id,
                 name=item.dish.name,
-                detail=f"Rs {item.dish.price}, {item.restaurant_name}",
+                detail=f"Rs {item.dish.price}, spice {item.dish.spice_level} of 5,"
+                f" {item.restaurant_name}",
             )
             for item in found
         ]
@@ -687,6 +698,20 @@ class Turn:
             f"{n}. {o.name} ({o.detail})" for n, o in enumerate(options, 1)
         )
         self._ask("choose", f"{intro}: {listed}. Would you like one of these?", options)
+
+    def _answer_question(self, message: Message) -> None:
+        """Show what the question is about, and add nothing. Every offer has its price and spice."""
+        [wish, *_] = message.wishes
+        about_spice = re.match(r"\W*(?:is|are|how)\b", message.text.lower())
+        if about_spice and _names_food(wish):  # "is it spicy?" is not a wish for spicy
+            wish = wish.model_copy(update={"min_spice": 0, "max_spice": 5})
+        if wish.says_something:
+            changes = {"wishes": [wish], "unknown": []}
+            self._browse(message.model_copy(update=changes))
+        elif message.unknown:
+            self._order(message, changed=False)
+        else:
+            self._ask("what", _WHAT)
 
     def _browse(self, message: Message) -> None:
         if message.unknown:

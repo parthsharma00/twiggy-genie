@@ -58,6 +58,24 @@ def read_order_request(text: str) -> OrderRequest | None:
     return OrderRequest(kind, oldest=_FIRST.search(text) is not None)
 
 
+_ASKS = re.compile(
+    r"\W*(?:(?:so|and|ok|okay|hey|hi|hello|genie|please|sorry|but)\W+)*(?:"
+    r"what|what's|whats|which|how|why|when|where|who|is|are|does|do|did|has"
+    r"|tell me|explain|describe|compare"
+    r"|(?:can|could|will|would|may) (?:i|you|we) (?:please )?(?:see|show|tell|know|explain|check|read|describe)"
+    r")\b"
+)
+_MENU = re.compile(
+    r"(?<!from the )(?<!from your )(?<!from their )\bmenus?\b|\bprices? of\b|\bhow much\b|\bcost of\b"
+)
+
+
+def only_asks(text: str) -> bool:
+    """A question, or a wish to see a menu. "Can I get a dosa?" is not one: that is an order."""
+    text = text.lower().replace("’", "'")
+    return bool(_ASKS.match(text) or _MENU.search(text))
+
+
 def read_topic(text: str) -> str | None:
     """What a message without any food in it is about: "secrets", "restaurants" or None."""
     text = text.lower()
