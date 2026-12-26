@@ -120,3 +120,11 @@ Check: `.venv/Scripts/python scripts/check_live.py https://twiggy-genie-omsu.onr
 - `app/genie/llm.py` now tries a 429 again after about 1 and 2 seconds, and then rests for a minute as before. It also counts calls: at most 12 a minute to
   Gemini for all users, and then the rules answer at once (DECISIONS 71 and 72). This is tested here, but **not yet live**.
 - `check_live.py --model` now waits 20 seconds between messages (about 7 minutes), and ends with 8 quick ones: safe, no 429, and Genie slowed itself down.
+
+### New look for the page (2026-12-26)
+- Only `app/static/` changed. The page still sends the same requests: a yes is the word "yes" with the id of its question.
+- One accent colour, a centered start card, chat bubbles, typing dots, a list of steps, and the order as a card with its warnings and two big buttons.
+- A placed order shows a line from placed to delivered. It moves by itself, because the page looks every 15 seconds.
+- `arrive` in `app.js` lets parts fade in one after the other, and `arrivals` remembers them, so that a second drawing does not start again.
+- Checked in a browser at 1280 and 390 pixels with a local server and a pretend model: order, Cancel, over budget, above Rs 2,000, options, a lost
+  connection, "reduce motion" (no animation runs) and a broken animation function (the order still works). Not yet live. The page has no automated test.

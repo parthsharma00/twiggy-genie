@@ -26,6 +26,7 @@ An honest record: where AI helped, where I checked it, and where I did not use i
 | 2026-12-25 | Claude Code (Opus 5.6) | Wrote the Hypothesis tests, after I approved the dependency. I deployed `4a5c293` myself |
 | 2026-12-26 | Claude Code (Opus 5.6) | Tested Gemini on the live site, after I added the key and deployed. Found that an invented dish could still be shown, and changed the code so that the model's own words never appear |
 | 2026-12-26 | Claude Code (Opus 5.6) | After I found HTTP 429 in the Render log: added two short retries and a limit of 12 Gemini calls a minute, tests first |
+| 2026-12-26 | Claude Code (Opus 5.6) | The new look and the animations of the page, from my description. Checked by Claude Code in a browser on a local server |
 
 ## Where I checked it
 

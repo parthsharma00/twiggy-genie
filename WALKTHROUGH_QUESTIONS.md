@@ -86,3 +86,6 @@ Teach-back questions from each milestone. I answer them in my own words before t
 24. **Too many requests** (`app/genie/llm.py`, `_take_turn` and `_ask_again`): why is the limit shared by all users, and why does a retry count as a call?
     What does the person see when the 12 calls are used up?
     - Answer:
+25. **The page** (`app/static/app.js`, `arrive` and `add`): why does the ticket remember when each part arrived? What happens to the Yes button if an
+    animation fails?
+    - Answer:
