@@ -3,8 +3,8 @@
 Only I can do these. Work from top to bottom. **Submit before 23:59 IST.** Delete this file before the final submission.
 
 ## 1. The live site first, so that Claude can check it while I write
-- [ ] **Keep-awake ping.** At a service such as cron-job.org, open `https://twiggy-genie-omsu.onrender.com/healthz` every 10 minutes, **only from 08:00 to
-  02:00 IST**. Around the clock could use up Render's 750 free hours, and Render then suspends the site until the next month.
+- [x] **Keep-awake ping.** cron-job.org calls `https://twiggy-genie-omsu.onrender.com/healthz` every 10 minutes, 24/7, until 31 January. That is 744 of
+  Render's 750 free hours in a 31-day month, so no other free service may run on the account. After 31 January, delete the job.
 - [x] **Gemini key.** It works.
 - [x] **Manual Deploy** of the fix for invented dishes, and the look in the Render log: both failures were 429, too many calls.
 - [x] **Manual Deploy** of the retry, the limit for Gemini, and the new look of the page.

@@ -78,7 +78,7 @@ Check: `.venv/Scripts/python scripts/check_live.py https://twiggy-genie-omsu.onr
   rules chose the dish for all 8 injected restaurants.
 - Restart: a user saved before the deploy still had their token, order, cart and chat after it, and their yes placed the waiting order.
 - With the local model, `--model` passes too: `qwen3:8b` itself chose the dish for all 8 injected restaurants.
-- The keep-awake ping is decided (08:00 to 02:00 IST) but not set up.
+- The keep-awake ping is set up: cron-job.org calls `/healthz` every 10 minutes, 24/7, until 31 January.
 
 ### M6: evals and documents (2026-12-25)
 Run: `.venv/Scripts/python -m evals.run --trials 3` (add `--model` with `OLLAMA_MODEL=qwen3:8b`). Report: `evals/RESULTS.md`
