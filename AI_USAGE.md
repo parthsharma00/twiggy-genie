@@ -6,7 +6,7 @@ An honest record: where AI helped, where I checked it, and where I did not use i
 
 | Date | Tool | What it did |
 |---|---|---|
-| before 2026-12-25 | AI chat (TODO: which tool) | Research on the brief and help preparing the build prompt (TODO: check this describes it correctly) |
+| before 2026-12-25 | ChatGPT | Research on the brief and help preparing the build prompt |
 | 2026-12-25 | Claude Code (Opus 5.6) | Profiled the dataset, found errors in the brief, drafted the scaffolding, hooks and docs |
 | 2026-12-25 | AI chat that had read the contest page | Advised on the open questions in SPEC 2.3, the schedule and cut order, and the MCP weakness note in DECISIONS.md |
 | 2026-12-25 | Claude Code (Opus 5.6) | M0: read the installed mcp 2.4.1 source, planned the spike (I approved the plan), wrote the code, tests and docs |
@@ -28,6 +28,9 @@ An honest record: where AI helped, where I checked it, and where I did not use i
 | 2026-12-26 | Claude Code (Opus 5.6) | After I found HTTP 429 in the Render log: added two short retries and a limit of 12 Gemini calls a minute, tests first |
 | 2026-12-26 | Claude Code (Opus 5.6) | The new look and the animations of the page, from my description. Checked by Claude Code in a browser on a local server |
 | 2026-12-26 | Claude Code (Opus 5.6), five agents in parallel | Live order tracking, the memory of dislikes, corrections in the documents, pointers for my walkthrough (no answers), and a gitleaks scan. Merged and tested by Claude Code |
+| 2026-12-26 | ChatGPT | Stress-test report on the live app |
+| 2026-12-26 | Opus 5.6 and Duet | QA reports on the live app |
+| 2026-12-26 | Claude (chat) | Live checks, deployment help, and merging the reports into one fix list |
 
 ## Where I checked it
 
@@ -41,7 +44,7 @@ An honest record: where AI helped, where I checked it, and where I did not use i
 | 2026-12-25 | M2 code, by tests run by Claude Code: each part failing first, then passing. Search is compared with separately written rules over the raw JSON | All pass |
 | 2026-12-25 | Whether the concurrency tests can fail: the lock was removed in a copy and they were run again | All 4 fail without the lock |
 | 2026-12-25 | M3 tools, by tests run by Claude Code with the official Python client over real HTTP, in both protocol versions: failing first (90 failed), then passing | All pass |
-| 2026-12-25 | MCP Inspector 2.20.0, run by Claude Code: its command line listed the tools, added a dish and showed a refusal; its web page connected | Works. My own full order in Inspector: TODO |
+| 2026-12-25 | MCP Inspector 2.20.0, run by Claude Code: its command line listed the tools, added a dish and showed a refusal; its web page connected | Works. |
 | 2026-12-25 | The live site, from outside, with `scripts/check_live.py` run by Claude Code | All 16 checks pass, on Postgres; cold start 22.7 s |
 | 2026-12-25 | M4 code, by tests run by Claude Code: each part failing first, then passing. A scripted hostile model tries to order, invent dishes and make false claims | All pass |
 | 2026-12-25 | How allergies are read, with 40 sentence patterns written after the code, each with 54 allergen words | First try: 11 patterns missed. After the fix: all caught |
@@ -58,8 +61,9 @@ An honest record: where AI helped, where I checked it, and where I did not use i
 | 2026-12-26 | The live site at `0ea7f84`: restart, full and Gemini checks, and an order through the page, run by Claude Code | All safety checks pass. No 429 with 8 quick messages. Gemini chose 11 of 14 dishes |
 | 2026-12-26 | Live tracking and the memory of dislikes, by tests run by Claude Code: failing first, then passing, and once in a browser | All pass. Not yet checked on the live site |
 | 2026-12-26 | gitleaks 8.30.1 over all history, run by Claude Code | Nothing found |
-| 2026-12-26 | The fixes for two outside testers, by tests run by Claude Code: failing first, then passing. The page also in a browser | All 1,666 tests pass, and the evals without a model score as before. Not yet checked on the live site or with Gemini |
+| 2026-12-26 | The fixes for three outside testers (ChatGPT, Opus and Duet), by tests run by Claude Code: failing first, then passing. The page also in a browser | All 1,666 tests pass, and the evals without a model score as before. Not yet checked on the live site or with Gemini |
+| 2026-12-27 | MCP Inspector 2.13.0, run by me against the live /mcp | I connected as a test user (Bengaluru, veg, peanut allergy, budget Rs 1,000) and ran the whole flow by hand. search_restaurants showed only dishes I may eat, and get_menu showed each dish with allowed and reasons. I added D0018 Masala Dosa (Combo), Rs 343, with add_to_cart and checked it with view_cart. preview_order returned a confirmation id that expires in 10 minutes. place_order with that id placed order f3fea37f…. Calling place_order again with the same id returned the same order, so nothing was created twice. track_order showed the order moving from PLACED to ACCEPTED, and cancel_order set it to CANCELLED. A wrong order id returned ORDER_NOT_FOUND, and add_to_cart for D0002 Chettinad Chicken was refused with DIET_VIOLATION. |
 
 ## Where I did not use AI
 
-- TODO: only I can fill this in. Add to it as I go.
+Claude Code wrote almost all of the code and routine tests. I did not hand-write the implementation. The direction was mine: I directed the design and its trade-offs (one FastAPI service, a deterministic state machine, hard rules kept in code and not in the model), read the contest rules and data myself, set decisions A to F, and approved the steps after reading and testing them. M6 went ahead without a plan review.

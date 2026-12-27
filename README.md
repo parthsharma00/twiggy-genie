@@ -8,6 +8,8 @@ Order food by chat, by API, or from your own AI assistant. One service with thre
 
 **Live:** https://twiggy-genie-omsu.onrender.com
 
+Launch video: [docs/showcase/twiggy-genie-launch.mp4](docs/showcase/twiggy-genie-launch.mp4)
+
 The free server sleeps when nobody uses it. The first request after that took 23 and 28 seconds in two tests, so please wait for it. See also
 [Weak spots](#weak-spots).
 
@@ -154,11 +156,11 @@ and the report shows such a case.
 
 Full report, with every failure, time and cost: [evals/RESULTS.md](evals/RESULTS.md).
 
-### Rehearsal of the hidden tests
-I do not know the 15 hidden tests, so I wrote down my own guess at them: allergen, diet and budget traps, injected text, wrong, expired and
-borrowed confirmation ids, cancelling, tracking, and a dish that does not exist. A script runs them against `/mcp` with the 8 tools and real waits.
-**15 of 15 passed** on 26 December 2026, on the live site and on a local copy. No model takes part, so this tests the tools and not an agent
-that uses them. Every call and answer: [docs/EVAL_REHEARSAL.md](docs/EVAL_REHEARSAL.md).
+### Hidden test rehearsal
+I chose the 15 cases, and Claude Code wrote the script. These are **not the graders' hidden tests**, which I have not seen. A script runs 15 ordering tasks with the 8 MCP tools:
+allergen, diet and budget traps, injected text, wrong and expired confirmation ids, cancelling and tracking.
+**15 of 15 passed** against the live site on 26 December 2026, at `TIME_SCALE=1`, so with real waiting times. No model takes part.
+Every call and answer: [docs/EVAL_REHEARSAL.md](docs/EVAL_REHEARSAL.md).
 
 ## How some things are decided
 The brief leaves these open. [DECISIONS.md](DECISIONS.md) has the reasons.
@@ -171,8 +173,9 @@ The brief leaves these open. [DECISIONS.md](DECISIONS.md) has the reasons.
 - **Allergies:** Genie reports what the menu data lists, and never calls a dish safe. The data covers seven allergens only.
 
 ## AI usage
-I built this with Claude Code: it wrote most of the code, tests and documents, and I approved the plans and made the decisions.
+I built this with Claude Code: it wrote most of the code, tests and documents, and I approved the plans, except for M6, and made the decisions.
 [AI_USAGE.md](AI_USAGE.md) says where AI helped, and what was checked and how.
 
-- **What I checked myself:** TODO (Parth): write this in your own words.
-- **Where I did not use AI:** TODO (Parth): write this in your own words, here and in AI_USAGE.md.
+**What I checked myself:** I did not rely on Claude Code's test summaries. I read the plans before they ran, except for M6, tested the result myself in the web UI (allergy and diet blocks, over-budget carts, the second "yes" above Rs 2,000, confirm and cancel, injected restaurants), and read the security-critical code: check_policy(), the confirmation id, and the Genie gateway. I also had ChatGPT, Opus and Duet attack the live app as outside testers, and fixed most of what they found. I made decisions A to F in docs/SPEC.md.
+
+**Where I did not use AI:** Claude Code wrote almost all of the code and routine tests. I did not hand-write the implementation. The direction was mine: I directed the design and its trade-offs (one FastAPI service, a deterministic state machine, hard rules kept in code and not in the model), read the contest rules and data myself, set decisions A to F, and approved the steps after reading and testing them. M6 went ahead without a plan review.

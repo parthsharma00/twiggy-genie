@@ -144,7 +144,7 @@ Check: `.venv/Scripts/python scripts/check_live.py https://twiggy-genie-omsu.onr
 - Built by parallel agents in their own worktrees, merged one at a time with the full suite after each: 1,501 tests pass. Policy, cart, orders and the 8 MCP tools
   are unchanged. **Not yet live.**
 
-### Fixes for two outside testers (2026-12-26)
+### Fixes for three outside testers (2026-12-26)
 - They found no broken diet, allergy, budget or consent rule. The problems were messages that Genie misunderstood, and what the chat and the page remembered.
 - `app/genie/front.py` is new: plain patterns for cancel, track, restaurants, secrets and questions. The gateway asks it after the limits are read and before any dish search.
 - `reader.py` now keeps numbers of restaurants and prices away from the quantity, knows cities that are not served, and reads "do not suggest X" as "no X".

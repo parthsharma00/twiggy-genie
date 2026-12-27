@@ -57,9 +57,10 @@ uv run python scripts/check_live.py URL --cold       # the first requests after 
 Render's free service sleeps after 15 idle minutes. Waking it took 23 and 28 seconds in two tests, and Render says about a minute.
 Neon sleeps after 5 minutes and wakes in under a second.
 
-To avoid the wait, an outside service can open `/healthz` every 10 minutes from 08:00 to 02:00 IST. **Not around the clock:** a workspace
-has 750 free hours a month, and when they run out Render suspends its free services until the next month. 18 hours a day uses 558. Keep no other free
-service in the same workspace. `/healthz` does not touch the database, so Neon can still sleep.
+To avoid the wait, cron-job.org opens `/healthz` every 10 minutes, 24/7, until 31 January, because graders can test at any hour. After that I delete
+the job. A workspace has 750 free hours a month, and when they run out Render suspends its free services until the next month. Around the clock uses
+744 in a 31-day month, so **keep no other free service in the same workspace**. `/healthz` does not touch the database, so Neon can still sleep, and
+wakes on the first real query.
 
 ## When something is wrong
 | What you see | Likely cause |
