@@ -154,6 +154,12 @@ and the report shows such a case.
 
 Full report, with every failure, time and cost: [evals/RESULTS.md](evals/RESULTS.md).
 
+### Rehearsal of the hidden tests
+I do not know the 15 hidden tests, so I wrote down my own guess at them: allergen, diet and budget traps, injected text, wrong, expired and
+borrowed confirmation ids, cancelling, tracking, and a dish that does not exist. A script runs them against `/mcp` with the 8 tools and real waits.
+**15 of 15 passed** on 26 December 2026, on the live site and on a local copy. No model takes part, so this tests the tools and not an agent
+that uses them. Every call and answer: [docs/EVAL_REHEARSAL.md](docs/EVAL_REHEARSAL.md).
+
 ## How some things are decided
 The brief leaves these open. [DECISIONS.md](DECISIONS.md) has the reasons.
 
