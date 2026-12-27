@@ -66,8 +66,9 @@ Cursor, in `.cursor/mcp.json`:
 ```
 MCP Inspector: run `npx @modelcontextprotocol/inspector@2.20.0`, choose *Streamable HTTP*, and add the `Authorization` header.
 
-The automated tests use the official Python client, with both protocol versions. MCP Inspector could connect, list the tools and add a dish; a full
-order has not been placed with it yet. The settings for Claude Code and Cursor are not tested.
+The automated tests use the official Python client, with both protocol versions. On 27 December 2026 I ran the whole flow by hand with MCP Inspector
+2.13.0 against the live site: I placed an order, repeated the call with the same confirmation id and got the same order, tracked it and cancelled it
+(see [AI_USAGE.md](AI_USAGE.md)). The settings for Claude Code and Cursor are not tested.
 
 The tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
 
